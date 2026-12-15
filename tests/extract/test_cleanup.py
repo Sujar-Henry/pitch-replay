@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 from pitch_replay.extract.cleanup import stitch_tracks, clean_tracks
 from pitch_replay.tracking import Segment
 
@@ -76,3 +77,34 @@ def test_short_tracks_dropped_and_carry_requires_observed_duration():
     p = pos([(f, 1, 0.01 * f, 0, 0) for f in [0, 1, 2]] + [(0, 2, 0, 0, 0)])
     out = clean_tracks(p, 25, [Segment(0, 99, True)])
     assert out.track_id.unique().tolist() == [1] and out.observed.all()
+
+
+def test_gap_jump_is_capped_and_observed_rows_stay_observed():
+    p = pos(
+        [(f, 1, 0, 0, 0) for f in range(11)]
+        + [(f, 1, 3, 0, 0) for f in range(12, 30)]
+    )
+    out = clean_tracks(p, 25, [Segment(0, 39, True)], smooth_s=0, carry_s=0)
+    assert out.x.iloc[10] == 0
+    assert out.loc[out.frame == 12, "x"].iloc[0] == pytest.approx(0.72)
+    frame = out.frame.to_numpy()
+    xy = out[["x", "y"]].to_numpy(dtype=float)
+    steps = np.linalg.norm(np.diff(xy, axis=0), axis=1)
+    assert (steps <= 9 / 25 * np.diff(frame) + 1e-9).all()
+    assert out.x.iloc[-1] == pytest.approx(3)
+    assert out.observed.all()
+
+
+def test_normal_track_not_capped():
+    p = pos([(f, 1, 0.1 * f, 0, 0) for f in range(40)])
+    out = clean_tracks(p, 25, [Segment(0, 99, True)], smooth_s=0, carry_s=0)
+    np.testing.assert_allclose(out.x, p.x)
+    np.testing.assert_allclose(out.y, p.y)
+
+
+def test_zero_step_speed_freezes_track():
+    p = pos([(f, 1, 0.1 * f, 0, 0) for f in range(10)])
+    out = clean_tracks(
+        p, 25, [Segment(0, 99, True)], smooth_s=0, carry_s=0, step_max_speed=0
+    )
+    np.testing.assert_allclose(out.x, 0)

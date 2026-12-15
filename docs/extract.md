@@ -118,9 +118,12 @@ pitch lines, or if most observations are outside the pitch. Whole-track rejectio
 applied only afterward, so off-pitch evidence is not censored. Stitching joins
 same-role, non-overlapping fragments within 1.5 s and 9 m/s in one trusted span.
 Jump rejection checks both adjacent observations, including a bad first point;
-contiguous measurements are smoothed over 0.4 s. Fewer than three observed rows
-are dropped; carrying requires at least 0.4 s of observed samples, lasts at most
-2 s, and is always unobserved.
+contiguous measurements are smoothed over 0.4 s. Steps between consecutive rows,
+including gaps, are capped at `step_max_speed` (9 m/s by default) per elapsed
+time, so a partial box after an occlusion cannot make the track jump; the track
+catches up over the next frames. Fewer than three observed rows are dropped;
+carrying requires at least 0.4 s of observed samples, lasts at most 2 s, and is
+always unobserved.
 
 Ball paths maximise confidence with a 40 m/s limit. Candidates within 1 m of the
 centre or penalty spots require nearby motion support; stationary continuations

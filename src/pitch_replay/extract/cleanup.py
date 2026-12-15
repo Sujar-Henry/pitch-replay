@@ -53,6 +53,7 @@ def clean_tracks(
     smooth_s: float = 0.4,
     max_speed: float = 12.0,
     carry_s: float = 2.0,
+    step_max_speed: float = 9.0,
 ) -> pd.DataFrame:
     result = pos.iloc[:0].copy()
     if "observed" not in result:
@@ -94,6 +95,19 @@ def clean_tracks(
                 g[axis] = g.groupby(runs)[axis].transform(
                     lambda v: v.rolling(window, center=True, min_periods=1).mean()
                 )
+            # A partial box after an occlusion can move the foot point by a
+            # metre or more. Cap each step so gaps only allow one more step
+            # per missing frame; the track catches up over the next frames.
+            step = step_max_speed / fps
+            frames = g.frame.to_numpy()
+            xy = g[["x", "y"]].to_numpy(dtype=float)
+            for i in range(1, len(g)):
+                delta = xy[i] - xy[i - 1]
+                distance = np.linalg.norm(delta)
+                limit = step * abs(frames[i] - frames[i - 1])
+                if distance > limit:
+                    xy[i] = xy[i - 1] + delta * (limit / distance)
+            g[["x", "y"]] = xy
             pieces.append(g)
             last = g.iloc[-1]
             count = min(round(carry_s * fps), s.end_frame - int(last.frame))
