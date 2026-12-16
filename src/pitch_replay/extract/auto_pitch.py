@@ -114,8 +114,25 @@ class KeypointModelMapper:
                     lo -= 1
                 while hi < s.end_frame and hi - f < half and original[hi + 1].usable:
                     hi += 1
+                # A partial-pitch view puts grid points behind the camera
+                # plane; unprojecting those yields mirrored garbage pixels
+                # that poison the refit. Keep only points in front of the
+                # camera for every frame in the window (homogeneous w > 0).
+                grid_h = np.hstack([grid, np.ones((len(grid), 1))])
+                valid = np.ones(len(grid), bool)
+                for k in range(lo, hi + 1):
+                    valid &= (grid_h @ np.linalg.inv(original[k].H).T)[:, 2] > 0
+                if int(valid.sum()) < 6:
+                    continue
                 px = np.mean(
-                    [unproject(original[k].H, grid) for k in range(lo, hi + 1)], axis=0
+                    [
+                        unproject(original[k].H, grid[valid])
+                        for k in range(lo, hi + 1)
+                    ],
+                    axis=0,
                 )
-                result[f].H = fit_homography(px, grid).H
+                try:
+                    result[f].H = fit_homography(px, grid[valid]).H
+                except CalibrationError:
+                    pass  # keep the unsmoothed per-frame fit
         return result
