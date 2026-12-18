@@ -12,6 +12,10 @@ from .tracking import Clip
 from .colours import display_colours, control_tints
 
 
+# Player marker radius in metres; applied when it exceeds the fixed minimum.
+PLAYER_RADIUS_M = 0.35
+
+
 @dataclass
 class RenderOptions:
     width: int = 1920
@@ -317,7 +321,11 @@ class Renderer:
         canvas.drawImage(self._pitch_layer(opts), 0, 0)
         cx, cy, scale, available = self._geometry(opts)
         unit = min(opts.width / 1920, opts.height / 1080)
-        radius = max(3, 8 * unit)
+        # Markers keep a minimum on-screen size but also follow the pitch scale,
+        # so a small pitch (futsal) drawn large does not show tiny players.
+        base = max(3, 8 * unit)
+        radius = min(max(base, PLAYER_RADIUS_M * scale), 2.5 * base)
+        grow = radius / base
         pitch_rect = skia.Rect.MakeLTRB(
             *self.pitch_to_px(
                 -self.clip.meta.pitch_length / 2, -self.clip.meta.pitch_width / 2, opts
@@ -388,7 +396,7 @@ class Renderer:
                 )
             elif row.observed:
                 canvas.drawCircle(
-                    x, y, r + max(1, unit * 2), _paint(_colour("#0A1720"))
+                    x, y, r + max(1, unit * 2 * grow), _paint(_colour("#0A1720"))
                 )
                 canvas.drawCircle(x, y, r, _paint(_colour(colour)))
             else:
@@ -399,7 +407,7 @@ class Renderer:
                 canvas.drawCircle(
                     x,
                     y,
-                    r + 6 * unit,
+                    r + 6 * unit * grow,
                     _paint(_colour("#F5F1D6", 0.85), max(1, unit * 2)),
                 )
         if opts.label_mode != "off":
@@ -420,9 +428,9 @@ class Renderer:
                     self._text(
                         canvas,
                         text,
-                        x + radius + 4 * unit,
-                        y + 4 * unit,
-                        max(8, 15 * unit),
+                        x + radius + 4 * unit * grow,
+                        y + 4 * unit * grow,
+                        max(8, 15 * unit * grow),
                         colour,
                     )
         if self.clip.meta.n_frames and not self.clip.usable(frame):
