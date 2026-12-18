@@ -1,5 +1,7 @@
 # pitch-replay
 
+**English** · [Español](README.es.md)
+
 An interactive football replay from tracking data: moving dots on an
 anti-aliased pitch, possession and pass counts, trails, heatmaps, team shape,
 and speed and distance per track. The same renderer feeds the window and
@@ -88,6 +90,11 @@ Resize the window to change the render size. Playback clamps at the ends
 and pauses at the last frame. Hollow faded rings show unobserved positions.
 
 ## How it fits together
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/stack-dark.png">
+  <img alt="Stack diagram: open tracking data flows through kloppy into a pandas Clip, then the Skia renderer, which feeds the pygame-ce window and FFmpeg MP4 export; the optional extract extra turns footage into frames.parquet with OpenCV, RF-DETR on PyTorch, supervision ByteTrack and scikit-learn" src="docs/images/stack.png">
+</picture>
 
 Importers and the synthetic demo produce a `Clip`: metadata plus a typed
 frames table. See [the tracking contract](docs/tracking-format.md) for the
