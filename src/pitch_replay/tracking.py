@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .pitch import PITCH_KINDS
+
 ROLES = ("home", "away", "referee", "ball", "unknown")
 FORMAT_VERSION = 1
 DEFAULT_TEAM_COLOURS = {"home": "#E63946", "away": "#2A6FDB"}
@@ -85,6 +87,7 @@ class MatchMeta:
     source_video: str | None = None
     video_start_s: float = 0.0
     home_attacks: str | None = None
+    pitch: str = "football"
 
 
 def validate_frames(frames: pd.DataFrame, meta: MatchMeta) -> pd.DataFrame:
@@ -92,6 +95,8 @@ def validate_frames(frames: pd.DataFrame, meta: MatchMeta) -> pd.DataFrame:
         raise TrackingFormatError("home_attacks must be left, right or null")
     if meta.format_version != FORMAT_VERSION:
         raise TrackingFormatError(f"unsupported format_version: {meta.format_version}")
+    if meta.pitch not in PITCH_KINDS:
+        raise TrackingFormatError("pitch must be " + " or ".join(PITCH_KINDS))
     if not np.isfinite(meta.fps) or meta.fps <= 0 or meta.n_frames < 0:
         raise TrackingFormatError("fps must be positive and n_frames nonnegative")
     if not all(np.isfinite(v) and v > 0 for v in (meta.pitch_length, meta.pitch_width)):

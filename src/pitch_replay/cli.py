@@ -31,6 +31,12 @@ def _size(value):
     return width, height
 
 
+def _pitch_size(value):
+    if not re.fullmatch(r"\d+(\.\d+)?x\d+(\.\d+)?", value):
+        raise ValueError("pitch size must be LENGTHxWIDTH in metres, e.g. 40x20")
+    return tuple(map(float, value.split("x")))
+
+
 def _parser():
     parser = _Parser(prog="pitch-replay", description="Replay football tracking data")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -74,6 +80,16 @@ def _parser():
         p.add_argument("--end", type=float)
         if command == "calibrate":
             p.add_argument("--every", type=float, default=4.0)
+            p.add_argument(
+                "--pitch",
+                choices=("football", "futsal"),
+                help="markings for a new calibration (default football)",
+            )
+            p.add_argument(
+                "--pitch-size",
+                help="LENGTHxWIDTH in metres for a new calibration "
+                "(default 105x68 football, 40x20 futsal)",
+            )
         else:
             group = p.add_mutually_exclusive_group(required=True)
             group.add_argument("--calibration", type=Path)
@@ -105,7 +121,8 @@ def _extract_command(args):
         if args.command == "calibrate":
             from .extract.calibrate_ui import _run_calibrate
 
-            _run_calibrate(reader, args.o, args.every)
+            size = _pitch_size(args.pitch_size) if args.pitch_size else None
+            _run_calibrate(reader, args.o, args.every, None, args.pitch, size)
             return
     fps = reader.info.fps
     from .extract.calibration import load_calibration, KeyframeFlowMapper

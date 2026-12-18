@@ -7,6 +7,7 @@ import numpy as np
 import skia
 
 from . import stats
+from .pitch import FUTSAL_AREA_RADIUS, FUTSAL_POST_Y, pitch_spec
 from .tracking import Clip
 from .colours import display_colours, control_tints
 
@@ -185,18 +186,33 @@ class Renderer:
         canvas.translate(cx, cy)
         canvas.scale(scale, scale)
         rect = skia.Rect.MakeLTRB(-length / 2, -width / 2, length / 2, width / 2)
-        canvas.drawRect(rect, _paint(_colour("#183D35")))
-        for i in range(10):
+        futsal = self.clip.meta.pitch == "futsal"
+        # Futsal: indoor parquet with white lines; football: striped grass.
+        surface_colour, stripe_colour, line_colour, stripes = (
+            ("#B98A5B", "#B08152", "#F6F2E9", 16)
+            if futsal
+            else ("#183D35", "#1C443B", "#A2BFB2", 10)
+        )
+        canvas.drawRect(rect, _paint(_colour(surface_colour)))
+        for i in range(stripes):
             if i % 2 == 0:
                 canvas.drawRect(
                     skia.Rect.MakeXYWH(
-                        -length / 2 + i * length / 10, -width / 2, length / 10, width
+                        -length / 2 + i * length / stripes,
+                        -width / 2,
+                        length / stripes,
+                        width,
                     ),
-                    _paint(_colour("#1C443B")),
+                    _paint(_colour(stripe_colour)),
                 )
-        line = _paint(_colour("#A2BFB2", 0.85), max(0.13, 1.2 / scale))
+        line = _paint(_colour(line_colour, 0.9), max(0.13, 1.2 / scale))
         canvas.drawRect(rect, line)
         canvas.drawLine(0, -width / 2, 0, width / 2, line)
+        if futsal:
+            self._futsal_markings(canvas, length, width, line)
+            canvas.restore()
+            self._static = {key: surface.makeImageSnapshot()}
+            return self._static[key]
         canvas.drawCircle(0, 0, 9.15, line)
         canvas.drawCircle(0, 0, 0.22, _paint(_colour("#D2E1D8")))
         for sign in (-1, 1):
@@ -234,6 +250,55 @@ class Renderer:
         # Only retain the current geometry, avoiding growth while resizing.
         self._static = {key: surface.makeImageSnapshot()}
         return self._static[key]
+
+    @staticmethod
+    def _futsal_markings(canvas, length, width, line):
+        spec = pitch_spec("futsal")
+        spot = _paint(_colour("#F6F2E9"))
+        canvas.drawCircle(0, 0, spec.centre_radius, line)
+        canvas.drawCircle(0, 0, 0.1, spot)
+        post, radius = FUTSAL_POST_Y, FUTSAL_AREA_RADIUS
+        for sign in (-1, 1):
+            goal_x = sign * length / 2
+            # Two quarter circles centred on the posts joined by a straight line.
+            path = skia.Path()
+            for sy in (-1, 1):
+                oval = skia.Rect.MakeLTRB(
+                    goal_x - radius,
+                    sy * post - radius,
+                    goal_x + radius,
+                    sy * post + radius,
+                )
+                # Skia angles: 0 = +x, 90 = +y (down). Inward is -sign in x.
+                start = (
+                    (90 if sign > 0 else 0) if sy > 0 else (180 if sign > 0 else 270)
+                )
+                path.addArc(oval, start, 90)
+            canvas.drawPath(path, line)
+            line_x = goal_x - sign * radius
+            canvas.drawLine(line_x, -post, line_x, post, line)
+            for d in spec.spot_distances():
+                canvas.drawCircle(goal_x - sign * d, 0, 0.1, spot)
+            x0, x1 = sorted((goal_x, goal_x + sign * 1.0))
+            canvas.drawRect(
+                skia.Rect.MakeLTRB(x0, -spec.goal_half_width, x1, spec.goal_half_width),
+                line,
+            )
+            for sy in (-1, 1):
+                corner_y = sy * width / 2
+                oval = skia.Rect.MakeLTRB(
+                    goal_x - 0.25, corner_y - 0.25, goal_x + 0.25, corner_y + 0.25
+                )
+                start = (
+                    0
+                    if sign < 0 and sy < 0
+                    else 90
+                    if sign > 0 and sy < 0
+                    else 180
+                    if sign > 0
+                    else 270
+                )
+                canvas.drawArc(oval, start, 90, False, line)
 
     def _heat_layer(self, role):
         if role not in self._heat_images:
@@ -349,7 +414,7 @@ class Renderer:
                         text = f"{speed * 3.6:.0f} km/h"
                         colour = (
                             "#FFCB69"
-                            if speed >= stats.SPRINT_THRESHOLD_MPS
+                            if speed >= stats.sprint_threshold(self.clip.meta)
                             else "#A9E8F5"
                         )
                     self._text(

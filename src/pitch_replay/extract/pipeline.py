@@ -8,8 +8,10 @@ from pathlib import Path
 import tempfile
 import shutil
 import time
+import os
 import numpy as np
 import pandas as pd
+from ..pitch import pitch_spec
 from ..tracking import Clip, MatchMeta, TeamMeta, Segment, FRAME_COLUMNS, save_clip
 from .video import VideoReader
 from .shots import find_segments
@@ -115,10 +117,24 @@ def mapping_segments(mappings, shots):
     return result
 
 
+def _atomic_write(path, write, suffix):
+    """Write to a closed temporary sibling, then rename over ``path``.
+
+    The temporary file is closed before ``write`` reopens it by name: Windows
+    refuses a second open of a NamedTemporaryFile that is still open.
+    """
+    fd, name = tempfile.mkstemp(dir=path.parent, suffix=suffix)
+    os.close(fd)
+    try:
+        write(name)
+        Path(name).replace(path)
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
+
+
 def _atomic_parquet(df, path):
-    with tempfile.NamedTemporaryFile(dir=path.parent, suffix=".parquet") as f:
-        df.to_parquet(f.name, index=False)
-        Path(f.name).replace(path)
+    _atomic_write(path, lambda name: df.to_parquet(name, index=False), ".parquet")
 
 
 def run_extract(
@@ -167,7 +183,21 @@ def run_extract(
             "window": [reader.first, n],
             "fps": fps,
         }
-        shots = stage("segments", lambda: find_segments(reader))
+        kind = getattr(getattr(mapper, "calibration", None), "pitch", "football")
+        spec = pitch_spec(kind)
+        # Non-grass courts need their floor colour before shot classification,
+        # camera flow and torso sampling can tell the surface from people.
+        surface = (
+            stage("surface colour", lambda: mapper.learn_surface(video))
+            if isinstance(mapper, KeyframeFlowMapper)
+            else None
+        )
+        if kind != "football" and surface is None:
+            raise CalibrationError(
+                "could not learn the court colour from the calibrated keyframes"
+            )
+        surface_kw = {} if surface is None else {"surface": surface}
+        shots = stage("segments", lambda: find_segments(reader, **surface_kw))
         detector = (
             config.detector
             if config.detector is not None
@@ -231,9 +261,10 @@ def run_extract(
                     result[f].segment_id = sid
                     if not s.usable or result[f].H is None:
                         result[f] = FrameMapping(None, float("inf"), False, sid)
-            with tempfile.NamedTemporaryFile(dir=cache, suffix=".npz") as file:
-                np.savez(
-                    file.name,
+            _atomic_write(
+                map_path,
+                lambda name: np.savez(
+                    name,
                     H=np.array(
                         [
                             m.H if m.H is not None else np.full((3, 3), np.nan)
@@ -243,8 +274,9 @@ def run_extract(
                     error=np.array([m.error_m for m in result]),
                     usable=np.array([m.usable for m in result]),
                     sid=np.array([m.segment_id for m in result]),
-                )
-                Path(file.name).replace(map_path)
+                ),
+                ".npz",
+            )
             return result
 
         mappings = stage("pitch mapping", mapping)
@@ -334,14 +366,14 @@ def run_extract(
 
         pos = stage("projection", positions)
         colour_key = _key(
-            source, tracks, Path(__file__).with_name("teams.py").read_text()
+            source, tracks, surface, Path(__file__).with_name("teams.py").read_text()
         )
         colour_path = cache / f"colours-{colour_key}.parquet"
 
         def sample_colours():
             if colour_path.exists():
                 return pd.read_parquet(colour_path)
-            sampled = track_colours(tracks, reader)
+            sampled = track_colours(tracks, reader, **surface_kw)
             _atomic_parquet(sampled, colour_path)
             return sampled
 
@@ -356,7 +388,13 @@ def run_extract(
                 right_on="track_id",
                 suffixes=("", "_image"),
             )
-            return assign_roles(colour[["track_id", "L", "a", "b"]], pos, length, width)
+            return assign_roles(
+                colour[["track_id", "L", "a", "b"]],
+                pos,
+                length,
+                width,
+                spec.referee_goal_distance_m,
+            )
 
         roles, colours = stage("roles", teams)
         # Preserve all finite projections for whole-track off-pitch evidence;
@@ -369,7 +407,7 @@ def run_extract(
         stitched = stage("stitching", lambda: stitch_tracks(pos, roles, fps))
         cleaned = stage("clean-up", lambda: clean_tracks(stitched, fps, segments))
         ball_dets = dets.copy(deep=False)
-        ball_dets.attrs.update(pitch_length=length, pitch_width=width)
+        ball_dets.attrs.update(pitch_length=length, pitch_width=width, pitch=kind)
         ball = stage("ball", lambda: select_ball(ball_dets, mappings, fps))
         role_by_id = roles.set_index("track_id").role.to_dict()
         rows = []
@@ -402,6 +440,7 @@ def run_extract(
             source_video=str(Path(video).resolve()),
             video_start_s=reader.first / fps,
             home_attacks=config.home_attacks,
+            pitch=kind,
         )
         clip = Clip(meta, pd.DataFrame(rows, columns=FRAME_COLUMNS), view=view)
 
@@ -504,12 +543,21 @@ def _map_assisted_window(mapper, reader, shots, tracks):
                 for k in c.keyframes
                 if left <= k.frame <= right
             ],
+            c.pitch,
         )
         local = KeyframeFlowMapper(
-            shifted, mapper.max_gap_s, mapper.max_extrapolate_s, mapper.max_error_m
+            shifted,
+            mapper.max_gap_s,
+            mapper.max_extrapolate_s,
+            mapper.max_error_m,
+            mapper.surface,
         )
         local.boxes = tracks.assign(frame=tracks.frame + first - left)
-        segments = find_segments(extended)
+        segments = (
+            find_segments(extended)
+            if mapper.surface is None
+            else find_segments(extended, surface=mapper.surface)
+        )
         mapped = local.map_frames(extended, segments)
         return mapped[first - left : first - left + reader.info.n_frames]
 

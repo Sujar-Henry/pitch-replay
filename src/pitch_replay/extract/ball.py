@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+from ..pitch import pitch_spec
 from .homography import project
 from .calibration import FrameMapping
 
@@ -50,7 +51,10 @@ def select_ball(
         if not points:
             continue
         arr = np.array(points)
-        spots = np.array([[-length / 2 + 11, 0], [0, 0], [length / 2 - 11, 0]])
+        marks = pitch_spec(dets.attrs.get("pitch", "football")).spot_distances()
+        spots = np.array(
+            [[0.0, 0.0]] + [[s * (length / 2 - d), 0.0] for d in marks for s in (-1, 1)]
+        )
         stationary = np.zeros(len(arr), bool)
         for i, p in enumerate(arr):
             dt = np.abs(arr[:, 0] - p[0]) / fps

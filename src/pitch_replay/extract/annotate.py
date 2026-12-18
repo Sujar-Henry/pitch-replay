@@ -14,7 +14,10 @@ def annotate_frame(
     colours: dict[str, str],
     labels: str | bool = True,
     speeds: dict[int, float] | None = None,
+    sprint_mps: float | None = None,
 ) -> np.ndarray:
+    if sprint_mps is None:
+        sprint_mps = stats.SPRINT_THRESHOLD_MPS
     mode = "id" if labels is True else "off" if labels is False else labels
     image = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
     colours = display_colours(colours)
@@ -81,11 +84,7 @@ def annotate_frame(
                     if role not in ("home", "away") or not np.isfinite(speed):
                         continue
                     text = f"{speed * 3.6:.0f} km/h"
-                    colour = (
-                        (255, 203, 105)
-                        if speed >= stats.SPRINT_THRESHOLD_MPS
-                        else (169, 232, 245)
-                    )
+                    colour = (255, 203, 105) if speed >= sprint_mps else (169, 232, 245)
                 _label(
                     image, text, xy, max(0.4, 0.6 * unit), colour, dark, stroke, outline
                 )

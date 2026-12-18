@@ -5,9 +5,17 @@ import math
 import numpy as np
 import pandas as pd
 
-from .tracking import Clip
+from .pitch import pitch_spec
+from .tracking import Clip, MatchMeta
 
 SPRINT_THRESHOLD_MPS = 7.0
+
+
+def sprint_threshold(meta: MatchMeta) -> float:
+    """Football uses SPRINT_THRESHOLD_MPS; other pitch kinds use their spec."""
+    if meta.pitch == "football":
+        return SPRINT_THRESHOLD_MPS
+    return pitch_spec(meta.pitch).sprint_threshold_mps
 
 
 def _usable_rows(clip: Clip) -> pd.DataFrame:
@@ -278,7 +286,7 @@ def sprints(
 ) -> pd.DataFrame:
     """Merge unknown gaps; only measured speeds count toward sprint duration."""
     if threshold_mps is None:
-        threshold_mps = SPRINT_THRESHOLD_MPS
+        threshold_mps = sprint_threshold(clip.meta)
     if (
         not math.isfinite(threshold_mps)
         or threshold_mps <= 0
@@ -326,8 +334,9 @@ def _keeper_excluded(points, sign, meta):
     order = np.argsort(depth)
     i, j = order[:2]
     if (
-        0 <= depth[i] + meta.pitch_length / 2 <= 16.5
-        and abs(points[i, 1]) <= 20.16
+        pitch_spec(meta.pitch).in_penalty_area(
+            float(depth[i] + meta.pitch_length / 2), float(points[i, 1])
+        )
         and depth[j] - depth[i] >= 3
     ):
         return np.delete(points, i, axis=0)

@@ -13,6 +13,7 @@ import tempfile
 
 import imageio_ffmpeg
 
+from . import stats
 from .renderer import Renderer, RenderOptions
 from .tracking import Clip, frame_range
 
@@ -149,6 +150,7 @@ def render_video(
                     renderer.colours,
                     opts.labels,
                     speeds=speeds,
+                    sprint_mps=stats.sprint_threshold(renderer.clip.meta),
                 )
             else:
                 annotated = annotate_frame(

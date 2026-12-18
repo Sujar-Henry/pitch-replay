@@ -187,6 +187,10 @@ uv run --no-editable pitch-replay view build/tracking
 uv run --no-editable --extra extract pitch-replay render build/tracking -o build/side.mp4 --side-by-side
 ```
 
+For futsal, add `--pitch futsal` (and `--pitch-size LENGTHxWIDTH` if the court
+is not 40×20) to `calibrate`; extraction, the replay and statistics then use
+futsal markings. See [the walkthrough](docs/extract.md#futsal).
+
 Bring your own footage; its rights are your responsibility. The far touchline
 is negative y, at the top of the rendered pitch; near is positive y. Calibration
 anchors default to every four seconds. [The walkthrough](docs/extract.md)

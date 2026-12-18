@@ -1,4 +1,9 @@
-"""Assisted calibration and bidirectional grass-feature camera propagation."""
+"""Assisted calibration and bidirectional surface-feature camera propagation.
+
+Football keeps the fixed green-grass HSV range. Futsal courts vary (wood,
+blue or orange resin), so their surface colour is learned from pixels inside
+the calibrated pitch on confirmed keyframes.
+"""
 
 from dataclasses import dataclass, asdict
 import json
@@ -6,9 +11,16 @@ from pathlib import Path
 from typing import Protocol
 import cv2
 import numpy as np
+from ..pitch import pitch_spec
 from ..tracking import Segment
 from .video import VideoReader
-from .homography import CalibrationError, fit_homography, project
+from .homography import (
+    CalibrationError,
+    fit_homography,
+    project,
+    unproject,
+    visible_polygon,
+)
 from .pitch_model import landmarks
 
 
@@ -33,6 +45,7 @@ class Calibration:
     pitch_length: float
     pitch_width: float
     keyframes: list[Keyframe]
+    pitch: str = "football"
 
 
 def save_calibration(c: Calibration, path: Path) -> None:
@@ -56,7 +69,7 @@ def load_calibration(path: Path) -> Calibration:
         ]
         c = Calibration(**data)
         # Incomplete click sessions are valid files; extraction validates their fits.
-        table = landmarks(c.pitch_length, c.pitch_width)
+        table = landmarks(c.pitch_length, c.pitch_width, c.pitch)
         for k in c.keyframes:
             for name, point in k.points.items():
                 if (
@@ -75,7 +88,7 @@ def load_calibration(path: Path) -> Calibration:
 def validate_calibration(c):
     if not np.isfinite(c.fps) or c.fps <= 0:
         raise CalibrationError("calibration fps must be positive")
-    table = landmarks(c.pitch_length, c.pitch_width)
+    table = landmarks(c.pitch_length, c.pitch_width, c.pitch)
     if not c.keyframes:
         raise CalibrationError("calibration has no keyframes")
     fitted = {}
@@ -124,17 +137,61 @@ def pitch_grid(length=105.0, width=68.0):
     )
 
 
+GRASS_HSV = ((25, 35, 25), (95, 255, 255))
+
+
 def grass_mask(image):
+    return surface_mask(image)
+
+
+def surface_mask(image, surface=None):
+    """Playing-surface pixels; ``surface`` is a learned (low, high) HSV range."""
+    lo, hi = GRASS_HSV if surface is None else surface
     hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
-    return cv2.inRange(hsv, np.array([25, 35, 25]), np.array([95, 255, 255]))
+    return cv2.inRange(hsv, np.array(lo, np.uint8), np.array(hi, np.uint8))
 
 
-def camera_motion(previous, current, boxes=None):
+def learn_surface(samples, length, width):
+    """Robust HSV range of the pitch area in (image, H image->pitch) samples.
+
+    Players and painted lines of other sports are a minority of the pitch
+    area, so per-channel 5th-95th percentiles, slightly widened, describe the
+    floor. Returns None when no sample shows enough of the pitch.
+    """
+    pixels = []
+    for image, H in samples:
+        h, w = image.shape[:2]
+        # Clip the pitch polygon to the image in pitch space, so a corner behind
+        # the camera cannot invert the projected polygon.
+        polygon = visible_polygon(H, w, h, length, width)
+        if polygon is None:
+            continue
+        image_polygon = unproject(H, polygon)
+        if not np.isfinite(image_polygon).all():
+            continue
+        mask = np.zeros((h, w), np.uint8)
+        cv2.fillPoly(mask, [np.round(image_polygon).astype(np.int32)], 255)
+        hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+        chosen = hsv[mask > 0]
+        if len(chosen) > 20000:
+            chosen = chosen[:: len(chosen) // 20000]
+        pixels.append(chosen)
+    if not pixels or sum(map(len, pixels)) < 500:
+        return None
+    data = np.concatenate(pixels).astype(float)
+    lo = np.percentile(data, 5, axis=0) - (4, 25, 35)
+    hi = np.percentile(data, 95, axis=0) + (4, 25, 35)
+    lo = np.clip(lo, 0, (179, 255, 255)).round().astype(int)
+    hi = np.clip(hi, 0, (179, 255, 255)).round().astype(int)
+    return (tuple(map(int, lo)), tuple(map(int, hi)))
+
+
+def camera_motion(previous, current, boxes=None, surface=None):
     """Pixels in previous -> pixels in current; None if tracking is untrustworthy."""
     scale = min(1.0, 960 / previous.shape[1])
     a = cv2.resize(previous, None, fx=scale, fy=scale) if scale != 1 else previous
     b = cv2.resize(current, (a.shape[1], a.shape[0]))
-    mask = grass_mask(a)
+    mask = surface_mask(a, surface)
     # Include line edges embedded in the grass while excluding stands/graphics.
     mask = cv2.dilate(mask, np.ones((9, 9), np.uint8))
     if boxes is not None:
@@ -183,9 +240,13 @@ class KeyframeFlowMapper:
         calibration: Calibration,
         max_gap_s: float = 8.0,
         max_extrapolate_s: float = 3.0,
-        max_error_m: float = 3.0,
+        max_error_m: float | None = None,
+        surface=None,
     ):
+        if max_error_m is None:
+            max_error_m = pitch_spec(calibration.pitch).max_calibration_error_m
         self.calibration = calibration
+        self.surface = surface
         self.max_gap_s, self.max_extrapolate_s, self.max_error_m = (
             max_gap_s,
             max_extrapolate_s,
@@ -200,6 +261,24 @@ class KeyframeFlowMapper:
                     f"keyframe {frame}: leave-one-out error {fit.residual_m:.3f} m exceeds {max_error_m:g} m"
                 )
         self.boxes = None  # pipeline may supply people boxes for the feature mask
+
+    def learn_surface(self, video_path, max_samples: int = 8):
+        """Learn a non-grass surface colour from fitted keyframes (source frames)."""
+        if self.calibration.pitch == "football" or self.surface is not None:
+            return self.surface
+        from .video import VideoReader
+
+        frames = sorted(self._fits)
+        step = max(1, len(frames) // max_samples)
+        samples = []
+        with VideoReader(video_path) as reader:
+            for frame in frames[::step][:max_samples]:
+                if 0 <= frame < reader.info.n_frames:
+                    samples.append((reader.read(frame), self._fits[frame].H))
+        self.surface = learn_surface(
+            samples, self.calibration.pitch_length, self.calibration.pitch_width
+        )
+        return self.surface
 
     def map_frames(
         self, reader: VideoReader, segments: list[Segment]
@@ -225,7 +304,11 @@ class KeyframeFlowMapper:
                         self.boxes.frame.eq(f - 1), ["x1", "y1", "x2", "y2"]
                     ].to_numpy()
                 )
-                motion[f] = camera_motion(previous, current, boxes)
+                motion[f] = (
+                    camera_motion(previous, current, boxes)
+                    if self.surface is None
+                    else camera_motion(previous, current, boxes, self.surface)
+                )
                 previous = current
             for f in range(s.start_frame, s.end_frame + 1):
                 if f in self._fits:

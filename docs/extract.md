@@ -82,6 +82,34 @@ estimated error. No rows are produced without a trusted mapping. Unusable
 segments distinguish `reason: "shot"` (camera away) from `"mapping"` (no pitch
 mapping). Old segments without a reason keep the camera-away display.
 
+## Futsal
+
+```sh
+uv run --no-editable --extra extract pitch-replay calibrate COURT.mp4 -o build/calibration.json --pitch futsal --pitch-size 40x20
+uv run --no-editable --extra extract pitch-replay extract COURT.mp4 -o build/tracking --calibration build/calibration.json
+```
+
+`--pitch futsal` (default size 40×20; Laws allow 25–42 × 16–25) switches the
+landmarks to futsal markings: the 3 m centre circle, the 6 m penalty spot, the
+10 m second penalty spot, the feet of the goal posts (3 m goal), the ends of the
+straight 3.16 m line in front of each goal and the points where each 6 m arc
+meets the goal line. Corners, halfway ends and the centre spot keep their names.
+The pitch kind and size are stored in the calibration and copied into
+`match.json`; an existing calibration cannot be resumed as another kind or size.
+Measure the court when it differs from 40×20: every landmark is placed from
+the outer lines, so a wrong size shifts the whole mapping.
+
+Courts are not green. Instead of the fixed grass range, extraction learns the
+floor colour (HSV 5th–95th percentiles of the calibrated court area, widened)
+from up to eight fitted keyframes. That learned range replaces grass in
+wide-shot classification, camera-flow features and torso colour sampling; the
+calibration tool learns it from the previous fitted keyframe for pre-placement.
+Multi-sport halls paint several sets of lines: click only the futsal lines.
+A floor whose hue straddles red (0/180 in OpenCV) is not handled.
+
+Futsal also uses a 1.5 m calibration error limit, a 9 m referee band (outliers
+more than 9 m from both goal lines become referees) and futsal ball spots.
+
 ## Detection, roles and ball
 
 Default: RF-DETR Nano COCO at 768, person confidence 0.3, ball 0.15, batches of
