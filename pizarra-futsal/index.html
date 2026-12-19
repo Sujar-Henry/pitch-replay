@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#e6e8eb">
-<meta name="description" content="Pizarra táctica de fútbol sala para explicar jugadas.">
+<meta name="description" content="Pizarra táctica de fútbol sala: mueve a los jugadores, dibuja las jugadas y repasa jugadas preparadas paso a paso.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pizarra">
@@ -130,10 +130,10 @@
   }
   #toast button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
-  /* ---------- bandeja de herramientas ----------
-     Dos filas de tres: arriba, dibujar (Dibujar, Deshacer, Borrar trazos);
-     abajo, colocar (Rombo, Cuadrado, Jugadas). Texto grande, palabras enteras. */
-  #bar {
+  /* ---------- bandejas (herramientas y reproductor) ----------
+     Herramientas, dos filas de tres: arriba, dibujar (Dibujar, Deshacer, Borrar trazos);
+     abajo, colocar (Rombo, Cuadrado, Jugadas). Botones de 64 px, letra de 18 px, palabras enteras. */
+  .tray {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 6px;
@@ -142,62 +142,71 @@
     border-top: 1px solid var(--alu-light);
     box-shadow: 0 -1px 0 var(--alu-edge), inset 0 2px 0 rgba(255,255,255,.55);
   }
-  #bar button {
-    min-height: 54px;
+  .tray button {
+    min-height: 64px;
     min-width: 48px;
     display: flex;
     flex-direction: column; /* en vertical, icono encima: el texto tiene todo el ancho del botón */
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    padding: 6px 4px;
+    gap: 4px;
+    padding: 7px 4px;
     border: 1.5px solid #6b737c; /* 3,3:1 contra la bandeja: se ve dónde acaba cada botón */
     border-bottom-width: 3px;
     border-radius: 10px;
     background: #fff;
     color: var(--graphite);
-    font: 700 17px/1.15 var(--body);
+    font: 700 18px/1.15 var(--body);
     text-align: center;
     touch-action: manipulation;
     cursor: pointer;
   }
-  #bar button span { overflow-wrap: normal; word-break: normal; hyphens: manual; } /* nunca "Cuadra-do" */
-  #bar button:active { transform: translateY(1px); border-bottom-width: 2px; }
-  #bar button:focus-visible { outline: 3px solid var(--graphite); outline-offset: 2px; }
+  .tray button span { overflow-wrap: normal; word-break: normal; hyphens: manual; } /* nunca "Cuadra-do" */
+  .tray button:active { transform: translateY(1px); border-bottom-width: 2px; }
+  .tray button:focus-visible { outline: 3px solid var(--graphite); outline-offset: 2px; }
   /* Desactivado: se sigue leyendo (6:1), pero sin relieve y con borde discontinuo. */
-  #bar button:disabled {
+  .tray button:disabled {
     background: #eceef1; color: #4f5760;
     border-style: dashed; border-color: #6b737c; border-bottom-width: 1.5px;
     cursor: default; transform: none;
   }
-  #bar button svg { width: 24px; height: 24px; flex: none; }
+  .tray button svg { width: 28px; height: 28px; flex: none; }
+  .tray button svg[hidden] { display: none; }
   /* Rotulador destapado: modo dibujo activo. */
-  #bar button[aria-pressed="true"] { background: var(--marker); border-color: #8a7300; box-shadow: inset 0 2px 0 rgba(0,0,0,.12); }
+  .tray button[aria-pressed="true"] { background: var(--marker); border-color: #8a7300; box-shadow: inset 0 2px 0 rgba(0,0,0,.12); }
 
   /* Pantallas muy estrechas o zoom grande: dos columnas. */
   @media (max-width: 330px) {
     #bar { grid-template-columns: repeat(2, 1fr); }
   }
+  /* Pantallas bajas: el campo necesita el sitio. */
+  @media (orientation: portrait) and (max-height: 680px) {
+    .tray button { min-height: 56px; }
+    .tray button svg { width: 24px; height: 24px; }
+  }
   /* Zoom muy grande (menos de 230 px útiles): un punto menos para que "Cuadrado" quepa entero. */
   @media (max-width: 229px) {
-    #bar { gap: 4px; padding-left: 4px; padding-right: 4px; }
-    #bar button { font-size: 15px; padding: 6px 2px; }
+    .tray { gap: 4px; padding-left: 4px; padding-right: 4px; }
+    .tray button { font-size: 15px; padding: 6px 2px; }
   }
 
   /* En horizontal: pizarra tumbada y bandeja en columna a la derecha. */
   @media (orientation: landscape) {
     body { flex-direction: row; }
     #stage { padding: max(6px, env(safe-area-inset-top)) 10px max(6px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
-    #bar {
-      width: 168px;
-      grid-template-columns: 1fr;
-      grid-template-rows: repeat(6, 1fr);
+    .tray {
       padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) 8px;
       border-top: 0;
       border-left: 1px solid var(--alu-light);
       box-shadow: -1px 0 0 var(--alu-edge), inset 2px 0 0 rgba(255,255,255,.55);
     }
-    #bar button { min-height: 44px; flex-direction: row; justify-content: flex-start; text-align: left; gap: 8px; padding: 0 10px; }
+    #bar {
+      width: 188px;
+      grid-template-columns: 1fr;
+      grid-template-rows: repeat(6, 1fr);
+    }
+    .tray button { min-height: 48px; flex-direction: row; justify-content: flex-start; text-align: left; gap: 10px; padding: 0 12px; }
+    .tray button svg { width: 26px; height: 26px; }
   }
 
   /* ---------- ventanas ---------- */
@@ -232,7 +241,7 @@
   .row > .primary { flex: 1.5; }
   .row .dbtn { padding: 0 10px; white-space: nowrap; }
   .dbtn {
-    min-height: 52px;
+    min-height: 56px;
     min-width: 48px;
     padding: 0 14px;
     border: 1px solid var(--alu-edge);
@@ -240,7 +249,7 @@
     border-radius: 10px;
     background: #fff;
     color: var(--graphite);
-    font: 700 17px/1.2 var(--body);
+    font: 700 18px/1.2 var(--body);
     cursor: pointer;
     touch-action: manipulation;
   }
@@ -250,19 +259,101 @@
   .err { margin-top: 8px; color: var(--danger); font-size: 15px; font-weight: 600; }
   .status { margin-top: 10px; color: var(--graphite-soft); font-size: 15px; min-height: 1.3em; }
 
-  #playList { list-style: none; margin-top: 14px; overflow-y: auto; max-height: 48dvh; }
-  #playList li {
+  .list { list-style: none; margin-top: 14px; }
+  .list li {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     padding: 10px 0;
     border-top: 1px solid #cdd2d8;
   }
-  #playList .info { flex: 1; min-width: 0; }
-  #playList .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #playList .date { color: var(--graphite-soft); font-size: 13px; margin-top: 2px; }
-  #playList .empty { color: var(--graphite-soft); border: 0; }
-  #playList .dbtn { min-height: 48px; padding: 0 12px; font-size: 16px; }
+  .list .info { flex: 1; min-width: 0; }
+  .list .name { font-weight: 650; font-size: 17px; line-height: 1.3; }
+  #playList .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list .date { color: var(--graphite-soft); font-size: 14px; margin-top: 2px; }
+  .list .empty { color: var(--graphite-soft); border: 0; }
+  #prepList h3 { font: 700 15px/1.3 var(--body); color: var(--graphite-soft); margin: 18px 0 2px; }
+  #prepList h3:first-child { margin-top: 0; }
+
+  /* Pestañas de la ventana Jugadas */
+  dialog { display: none; flex-direction: column; }
+  dialog[open] { display: flex; }
+  .panel { overflow-y: auto; min-height: 0; padding-right: 10px; margin-right: -10px; scrollbar-width: thin; scrollbar-color: #8f979f transparent; }
+  .panel[hidden] { display: none; }
+  .tabs {
+    display: flex; gap: 4px; padding: 4px; margin-bottom: 14px; flex: none;
+    border-radius: 12px; background: #d9dde2;
+  }
+  .tab {
+    flex: 1; min-height: 50px; border: 0; border-radius: 9px;
+    background: transparent; color: var(--graphite-soft);
+    font: 700 17px/1.2 var(--body); cursor: pointer; touch-action: manipulation;
+  }
+  .tab[aria-selected="true"] { background: #fff; color: var(--graphite); box-shadow: 0 1px 3px rgba(20, 28, 38, .25); }
+  .tab:focus-visible { outline: 3px solid var(--graphite); outline-offset: 1px; }
+  .foot { display: flex; gap: 10px; margin-top: 14px; flex: none; }
+  .foot > * { flex: 1; }
+  .foot [hidden] { display: none; }
+
+  /* ---------- reproductor de jugadas preparadas ----------
+     Sustituye a la bandeja de herramientas mientras se ve una jugada. */
+  #player { display: none; grid-template-areas: "info info info" "prev play next" "exit use use"; }
+  body.playing #bar { display: none; }
+  body.playing #player { display: grid; }
+  #playInfo { grid-area: info; padding: 0 4px 4px; }
+  #playHead { display: flex; align-items: baseline; gap: 10px; font: 700 15px/1.3 var(--body); color: var(--graphite-soft); }
+  #playTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #playStep { flex: none; font-variant-numeric: tabular-nums; }
+  #playCaption { margin-top: 3px; min-height: 2.7em; font: 600 18px/1.35 var(--body); color: var(--graphite); text-wrap: pretty; }
+  #btnPrev { grid-area: prev; }
+  #btnPlay { grid-area: play; }
+  #btnNext { grid-area: next; }
+  #btnExit { grid-area: exit; }
+  #btnUse { grid-area: use; }
+  #btnPlay { background: var(--graphite); color: #fff; border-color: #000; }
+  #btnPlay:focus-visible { outline-color: var(--graphite); }
+  @media (orientation: landscape) {
+    #player {
+      width: 248px;
+      grid-template-columns: 1fr 1fr;
+      grid-template-areas: "info info" "prev next" "play play" "use use" "exit exit";
+      grid-template-rows: 1fr auto auto auto auto;
+      align-content: stretch;
+    }
+    #playInfo { align-self: start; }
+    #playHead { flex-direction: column; align-items: flex-start; gap: 0; }
+    #playTitle { white-space: normal; }
+    #btnPrev, #btnNext { flex-direction: column; justify-content: center; text-align: center; gap: 2px; padding: 4px; min-height: 60px; }
+  }
+  @media (orientation: portrait) and (max-height: 680px) {
+    #playCaption { font-size: 17px; min-height: 2.6em; }
+    #playHead { font-size: 14px; }
+  }
+
+  /* Trayectorias de la jugada preparada: blancas y discontinuas, distintas del rotulador. */
+  #trails { pointer-events: none; }
+
+  /* ---------- aviso de instalación ---------- */
+  #install {
+    position: fixed; z-index: 4;
+    top: max(12px, env(safe-area-inset-top));
+    width: min(calc(100vw - 24px), 460px);
+    max-width: none; max-height: calc(100dvh - 24px); overflow-y: auto;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px;
+    text-align: left;
+  }
+  #install[hidden] { display: none; }
+  #install p { flex: 1 1 220px; }
+  #install p svg { width: 20px; height: 20px; vertical-align: -4px; }
+  #install .acts { display: flex; gap: 8px; flex: 1 0 auto; }
+  #install button {
+    flex: 1; min-height: 52px; min-width: 48px; padding: 0 16px; border-radius: 10px;
+    font: 700 17px/1.2 var(--body); cursor: pointer;
+  }
+  #install .go { border: 0; background: var(--marker); color: var(--graphite); }
+  #install .later { border: 2px solid rgba(255, 255, 255, .75); background: transparent; color: #fff; }
+  #install button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .list .dbtn { min-height: 52px; padding: 0 14px; font-size: 17px; }
 </style>
 </head>
 <body>
@@ -315,6 +406,7 @@
         </g>
       </g>
       <g id="strokes" aria-hidden="true"></g>
+      <g id="trails" aria-hidden="true"></g>
       <g id="liveStrokes" aria-hidden="true"></g>
       <g id="tokens"></g>
     </g>
@@ -325,11 +417,18 @@
     <p>Toca un jugador y luego el sitio adonde va, o arrástralo. Mantén pulsado un jugador para cambiar su dorsal.</p>
     <button id="toastOk" type="button">Entendido</button>
   </div>
+  <div id="install" class="note" role="region" aria-label="Instalar la pizarra" hidden>
+    <p id="installText"></p>
+    <div class="acts">
+      <button id="installLater" class="later" type="button">Ahora no</button>
+      <button id="installGo" class="go" type="button">Instalar</button>
+    </div>
+  </div>
   <p id="kbdHelp" class="sr-only">Usa Tabulador para elegir una ficha y las flechas para moverla; con Mayúsculas avanza 2 metros. Intro cambia el dorsal de un jugador.</p>
   <div id="live" class="sr-only" aria-live="polite"></div>
 </main>
 
-<nav id="bar" aria-label="Herramientas de la pizarra">
+<nav id="bar" class="tray" aria-label="Herramientas de la pizarra">
   <button id="btnMode" type="button" aria-pressed="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></svg>
     <span>Dibujar</span>
@@ -356,6 +455,35 @@
   </button>
 </nav>
 
+<section id="player" class="tray" aria-label="Jugada preparada">
+  <div id="playInfo">
+    <p id="playHead"><span id="playTitle"></span><span id="playStep"></span></p>
+    <p id="playCaption"></p>
+  </div>
+  <button id="btnPrev" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    <span>Anterior</span>
+  </button>
+  <button id="btnPlay" type="button">
+    <svg id="icoPlay" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>
+    <svg id="icoPause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden><rect x="6" y="4.5" width="4.2" height="15" rx="1"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1"/></svg>
+    <svg id="icoAgain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4.5h4.5"/></svg>
+    <span id="btnPlayText">Reproducir</span>
+  </button>
+  <button id="btnNext" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    <span>Siguiente</span>
+  </button>
+  <button id="btnExit" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    <span>Salir</span>
+  </button>
+  <button id="btnUse" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></svg>
+    <span>Usar en la pizarra</span>
+  </button>
+</section>
+
 <dialog id="numDlg" aria-labelledby="numTitle">
   <form id="numForm" novalidate>
     <h2 id="numTitle">Dorsal</h2>
@@ -370,15 +498,27 @@
 
 <dialog id="playsDlg" aria-labelledby="playsTitle">
   <h2 id="playsTitle">Jugadas</h2>
-  <form id="saveForm" novalidate>
-    <input id="playName" type="text" maxlength="40" placeholder="Nombre de la jugada" autocomplete="off" aria-label="Nombre de la jugada">
-    <div class="row">
-      <button id="playsClose" class="dbtn" type="button">Cerrar</button>
-      <button class="dbtn primary" type="submit">Guardar jugada</button>
-    </div>
-    <p id="playsStatus" class="status" role="status"></p>
-  </form>
-  <ul id="playList"></ul>
+  <div class="tabs" role="tablist" aria-labelledby="playsTitle">
+    <button id="tabPrep" class="tab" type="button" role="tab" aria-controls="panelPrep" aria-selected="true">Preparadas</button>
+    <button id="tabMine" class="tab" type="button" role="tab" aria-controls="panelMine" aria-selected="false" tabindex="-1">Mis jugadas</button>
+  </div>
+  <div id="panelPrep" class="panel" role="tabpanel" aria-labelledby="tabPrep">
+    <div id="prepList"></div>
+  </div>
+  <div id="panelMine" class="panel" role="tabpanel" aria-labelledby="tabMine" hidden>
+    <form id="saveForm" novalidate>
+      <input id="playName" type="text" maxlength="40" placeholder="Nombre de la jugada" autocomplete="off" aria-label="Nombre de la jugada">
+      <div class="row">
+        <button class="dbtn primary" type="submit">Guardar jugada</button>
+      </div>
+      <p id="playsStatus" class="status" role="status"></p>
+    </form>
+    <ul id="playList" class="list"></ul>
+  </div>
+  <div class="foot">
+    <button id="dlgInstall" class="dbtn" type="button" hidden>Instalar la app</button>
+    <button id="playsClose" class="dbtn" type="button">Cerrar</button>
+  </div>
 </dialog>
 
 <script>
@@ -410,6 +550,202 @@
     A: { name: 'Naranja', shape: 'circle', fill: '#ff6a13', ink: '#15181c', edge: '#ffffff', gkInk: '#ff7a2a' },
     B: { name: 'Blanco',  shape: 'square', fill: '#f7f7f4', ink: '#15181c', edge: '#c3c9cf', gkInk: '#ffffff' },
   };
+  // ---------- idioma ----------
+  // Los textos de las jugadas preparadas ya están en español e inglés; la interfaz sigue en español
+  // hasta que exista el selector de idioma.
+  const LANG = 'es';
+  const t = o => (o && (o[LANG] || o.es)) || '';
+
+  // ---------- jugadas preparadas ----------
+  // Coordenadas en metros. A = naranja (nuestro equipo), ataca hacia arriba (y = 0) en todas.
+  // B = blanco (rival). Dorsales: 1 portero, 2 cierre, 3 y 4 alas, 5 pívot.
+  // Paso 0: "at" con las once fichas. Pasos siguientes: "m" con solo lo que se mueve;
+  // cada movimiento es [x, y] o [x, y, desde, hasta] (fracciones de la duración del paso).
+  const FAMILIES = [
+    { id: 'parado',  name: { es: 'Balón parado', en: 'Set pieces' } },
+    { id: 'ataque',  name: { es: 'Ataque posicional', en: 'Positional attack' } },
+    { id: 'salida',  name: { es: 'Salida de presión', en: 'Beating the press' } },
+    { id: 'defensa', name: { es: 'Defensa', en: 'Defending' } },
+  ];
+  const PREP = [
+    {
+      id: 'corner-bloqueo', family: 'parado',
+      name: { es: 'Córner: bloqueo y remate al segundo palo', en: 'Corner: screen and finish at the far post' },
+      steps: [
+        { at: { A1: [10, 37], A2: [11, 9], A3: [7, 6.5], A4: [19.3, 1.4], A5: [13, 3.8],
+                B1: [10.4, 0.9], B2: [12.2, 2.5], B3: [7.8, 5.4], B4: [11.7, 7.3], B5: [15, 6], ball: [19.75, 0.3] },
+          c: { es: 'Córner desde la derecha. Saca el ala (4); el resto espera la señal.',
+               en: 'Corner from the right. The winger (4) takes it; the rest wait for the signal.' } },
+        { m: { A2: [9.1, 6.4], A5: [11.9, 2.4], B2: [13.2, 1.3] },
+          c: { es: 'El cierre (2) bloquea al par del ala (3); el pívot (5) arrastra al suyo al primer palo.',
+               en: 'The defender (2) screens the marker of (3); the pivot (5) drags his own to the near post.' } },
+        { m: { A3: [8.9, 2.9], B3: [8.1, 5.0, 0.3, 1] },
+          c: { es: 'El ala (3) sale del bloqueo, libre, hacia el segundo palo.',
+               en: 'The winger (3) comes off the screen, free, towards the far post.' } },
+        { m: { ball: [9.7, 2.4] }, dur: 1100,
+          c: { es: 'Saque al segundo palo, a la llegada del ala (3).',
+               en: 'Delivery to the far post, timed for the run of (3).' } },
+        { m: { ball: [9.3, 0.15], B1: [10.0, 0.7, 0.2, 1] }, dur: 700,
+          c: { es: 'Remate a la primera del ala (3).',
+               en: 'The winger (3) finishes first time.' } },
+      ],
+    },
+    {
+      id: 'banda-pared', family: 'parado',
+      name: { es: 'Saque de banda: pared y desmarque a la espalda', en: 'Kick-in: one-two and run in behind' },
+      steps: [
+        { at: { A1: [10, 37], A2: [6, 20.5], A3: [0.5, 14.8], A4: [15, 12], A5: [8, 6.5],
+                B1: [10, 1.2], B2: [5.2, 12.8], B3: [6.8, 18.3], B4: [8.6, 5.2], B5: [14.4, 10.6], ball: [0.45, 13.7] },
+          c: { es: 'Saque de banda en campo rival. Saca el ala (3); el cierre (2) apoya por detrás.',
+               en: 'Kick-in in their half. The winger (3) takes it; the defender (2) supports from behind.' } },
+        { m: { A2: [3.4, 17.6], B3: [4.4, 16.4, 0.15, 1] },
+          c: { es: 'El cierre (2) se acerca a recibir y su par le sigue.',
+               en: 'The defender (2) comes short to receive and his marker follows.' } },
+        { m: { ball: [3.2, 16.6], A3: [0.9, 14.2, 0.4, 1] }, dur: 900,
+          c: { es: 'Saque corto al cierre (2).',
+               en: 'Short kick-in to the defender (2).' } },
+        { m: { A3: [1.6, 8.8], ball: [2.3, 9.5, 0.35, 1], B2: [3.6, 11, 0.25, 1] },
+          c: { es: 'Pared: el cierre (2) devuelve de primeras al ala (3), que ya corre a la espalda.',
+               en: 'One-two: (2) plays it first time to the winger (3), already running in behind.' } },
+        { m: { A3: [4, 5.6], ball: [4.5, 4.9], A5: [9.4, 4.2], B4: [10, 2.6], B2: [3.6, 7.6, 0.2, 1] },
+          c: { es: 'El ala (3) encara; el pívot (5) fija a su par y abre el pase o el tiro.',
+               en: 'The winger (3) drives at goal; the pivot (5) pins his marker to open the pass or shot.' } },
+      ],
+    },
+    {
+      id: 'ocho-3-1', family: 'ataque',
+      name: { es: 'Rotación en ocho en 3-1', en: 'Figure-eight rotation in a 3-1' },
+      steps: [
+        { at: { A1: [10, 37], A2: [10, 24], A3: [3, 18], A4: [17, 18], A5: [10, 8],
+                B1: [10, 1.2], B2: [10, 6.6], B3: [3.9, 16.6], B4: [16.1, 16.6], B5: [10, 22.2], ball: [10, 23] },
+          c: { es: 'Ataque en 3-1: cierre (2) atrás, alas (3) y (4) abiertas y pívot (5) arriba.',
+               en: '3-1 attack: defender (2) at the back, wingers (3) and (4) wide, pivot (5) up top.' } },
+        { m: { ball: [3.7, 18.6] }, dur: 900,
+          c: { es: 'El cierre (2) abre al ala izquierda (3).',
+               en: 'The defender (2) passes to the left winger (3).' } },
+        { m: { A2: [2.4, 15.6], A3: [8.6, 23.2], ball: [9.3, 22.4], B5: [3.4, 14.4, 0.15, 1], B3: [7.9, 21.4, 0.15, 1] },
+          c: { es: 'El cierre (2) sigue su pase por fuera y el ala (3) conduce hacia el centro.',
+               en: 'The defender (2) follows his pass round the outside; the winger (3) carries it inside.' } },
+        { m: { ball: [16.4, 18.6] }, dur: 1000,
+          c: { es: 'El ala (3), ahora de cierre, abre al ala derecha (4).',
+               en: 'The winger (3), now at the back, passes to the right winger (4).' } },
+        { m: { A3: [17.6, 15.6], A4: [11.4, 23.2], ball: [11, 22.4], B3: [16.6, 14.4, 0.15, 1], B4: [12.1, 21.4, 0.15, 1] },
+          c: { es: 'Mismo ocho al otro lado: el ala (3) va por fuera y el ala (4) conduce al centro.',
+               en: 'Same eight on the other side: (3) goes round the outside, (4) carries it inside.' } },
+        { m: { A3: [17.4, 9.8], ball: [16.6, 10.6, 0.3, 1], B3: [16.8, 12.6, 0.25, 1] },
+          c: { es: 'Si su par se duerme, el ala (3) ataca la espalda y recibe en banda.',
+               en: 'If his marker switches off, (3) attacks the space behind and receives wide.' } },
+      ],
+    },
+    {
+      id: 'paralela-4-0', family: 'ataque',
+      name: { es: 'Paralela del ala en 4-0 con ruptura del cierre', en: 'Down-the-line pass in a 4-0 with a run from the back' },
+      steps: [
+        { at: { A1: [10, 37], A2: [6, 22], A3: [2, 14], A4: [18, 14], A5: [14, 22],
+                B1: [10, 1.2], B2: [6.6, 19.6], B3: [2.8, 12.4], B4: [17.2, 12.4], B5: [13.4, 19.6], ball: [6.4, 21] },
+          c: { es: 'Ataque en 4-0: dos atrás, (2) y (5), y las alas (3) y (4) abiertas.',
+               en: '4-0 attack: two at the back, (2) and (5), with wingers (3) and (4) wide.' } },
+        { m: { ball: [2.5, 15] }, dur: 900,
+          c: { es: 'El cierre (2) pasa al ala (3) en la banda.',
+               en: 'The defender (2) plays it to the winger (3) on the touchline.' } },
+        { m: { A2: [1.4, 7.6], ball: [1.9, 8.4, 0.45, 1], B2: [3.2, 10.4, 0.25, 1] }, dur: 1500,
+          c: { es: 'El cierre (2) rompe por la banda y el ala (3) le da el pase en paralela.',
+               en: 'The defender (2) bursts down the line and (3) slides the ball along the touchline.' } },
+        { m: { A5: [10, 23], B5: [10.2, 20.6, 0.1, 1], A4: [12, 5.2], B4: [14, 7.5, 0.2, 1] },
+          c: { es: 'El otro cierre (5) cubre el centro y el ala (4) entra al segundo palo.',
+               en: 'The other defender (5) covers the middle and the winger (4) arrives at the far post.' } },
+        { m: { ball: [11.3, 4.4], A2: [2.2, 6.8] }, dur: 900,
+          c: { es: 'Pase atrás del cierre (2) al ala (4), solo para rematar.',
+               en: 'Cut-back from (2) to the winger (4), free to finish.' } },
+      ],
+    },
+    {
+      id: 'salida-3-1-pivot', family: 'salida',
+      name: { es: 'Salida en 3-1 con el pívot de apoyo', en: 'Playing out in a 3-1 through the pivot' },
+      steps: [
+        { at: { A1: [10, 37.8], A2: [10, 31], A3: [3, 29], A4: [17, 29], A5: [10, 21],
+                B1: [10, 1.5], B2: [10, 19.4], B3: [4, 27.8], B4: [16, 27.8], B5: [10, 29.4], ball: [10, 36.6] },
+          c: { es: 'El rival presiona arriba. El portero (1) tiene el balón y el 3-1 se abre para salir.',
+               en: 'They press high. The keeper (1) has the ball and the 3-1 spreads out to play through.' } },
+        { m: { A2: [13.2, 33.2, 0, 0.7], ball: [12.6, 33.8, 0.5, 1], B5: [12.6, 31.2, 0.2, 1] },
+          c: { es: 'El cierre (2) se abre a recibir y el portero (1) le pasa.',
+               en: 'The defender (2) opens up to receive and the keeper (1) passes to him.' } },
+        { m: { A5: [10.6, 26.4], B2: [10.6, 24.6, 0.15, 1] },
+          c: { es: 'El pívot (5) baja a ofrecerse entre líneas; su par le sigue.',
+               en: 'The pivot (5) drops between the lines to show for it; his marker follows.' } },
+        { m: { ball: [11.2, 25.6] }, dur: 1000,
+          c: { es: 'Pase al pívot (5), que protege de espaldas a la presión.',
+               en: 'Pass into the pivot (5), who shields it with his back to the press.' } },
+        { m: { A3: [4.2, 20.4], ball: [4.8, 21, 0.35, 1], B3: [5.2, 24, 0.2, 1] },
+          c: { es: 'El pívot (5) descarga de cara al ala (3), que ataca el espacio que dejó su par.',
+               en: 'The pivot (5) lays it off to (3), who runs into the space his marker left.' } },
+      ],
+    },
+    {
+      id: 'salida-portero-4-0', family: 'salida',
+      name: { es: 'Salida con el portero en 4-0', en: 'Playing out with the keeper in a 4-0' },
+      steps: [
+        { at: { A1: [10, 37.8], A2: [6, 32], A3: [2, 24], A4: [18, 24], A5: [14, 32],
+                B1: [10, 1.5], B2: [17.2, 22.4], B3: [2.8, 22.4], B4: [13.4, 30.2], B5: [6.6, 30.2], ball: [10, 36.6] },
+          c: { es: 'Salida en 4-0 ante presión. El portero (1) inicia con los cierres (2) y (5).',
+               en: 'Building out in a 4-0 against a press. The keeper (1) starts it with (2) and (5).' } },
+        { m: { ball: [6.6, 32.8], A1: [8.6, 36.4, 0.3, 1] }, dur: 1100,
+          c: { es: 'El portero (1) pasa al cierre (2) y se ofrece por fuera.',
+               en: 'The keeper (1) passes to the defender (2) and offers himself outside.' } },
+        { m: { B5: [6.6, 30.4], A1: [3.8, 35.2] },
+          c: { es: 'El rival presiona al cierre (2): con el portero (1) hacen un 2 contra 1.',
+               en: 'They close down the defender (2): with the keeper (1) it is two against one.' } },
+        { m: { ball: [4.4, 34.6], B5: [5, 33.4, 0.3, 1] }, dur: 900,
+          c: { es: 'Pase atrás al portero (1), que queda libre.',
+               en: 'Back to the keeper (1), who is now free.' } },
+        { m: { A1: [3.2, 32.8], ball: [3.6, 31.8], A3: [1.4, 27], B3: [3.2, 24.6, 0.2, 1] },
+          c: { es: 'El portero (1) conduce y el ala (3) baja a darle una línea de pase.',
+               en: 'The keeper (1) carries it forward and the winger (3) drops to give him a passing lane.' } },
+        { m: { ball: [1.6, 28] }, dur: 900,
+          c: { es: 'Pase al ala (3): la presión ha quedado atrás.',
+               en: 'Pass to the winger (3): the press has been beaten.' } },
+      ],
+    },
+    {
+      id: 'presion-1-2-1-1', family: 'defensa',
+      name: { es: 'Presión alta en 1-2-1-1', en: 'High press in a 1-2-1-1' },
+      steps: [
+        { at: { A1: [10, 37.5], A2: [10, 21.2], A3: [4.6, 13.2], A4: [15.4, 13.2], A5: [10, 10.6],
+                B1: [10, 1.6], B2: [10, 8], B3: [4, 11], B4: [16, 11], B5: [10, 19], ball: [10, 2.9] },
+          c: { es: 'Presión alta: pívot (5) delante, alas (3) y (4) en medio, cierre (2) detrás y el portero.',
+               en: 'High press: pivot (5) in front, wingers (3) and (4) in the middle, defender (2) behind.' } },
+        { m: { ball: [10.4, 7.1, 0, 0.6], A5: [10, 5.2, 0.2, 1] },
+          c: { es: 'El portero rival da a su cierre; el pívot (5) le corta el pase de vuelta.',
+               en: 'Their keeper plays it to their defender; the pivot (5) cuts off the pass back.' } },
+        { m: { ball: [4.6, 10.4, 0, 0.6], A3: [5.2, 12.4, 0.3, 1], A5: [7.4, 8.2], A4: [12.4, 14.4], A2: [7.8, 19.6], B5: [7.6, 17.6] },
+          c: { es: 'Abren al ala: nuestro ala (3) salta y todo el equipo bascula hacia esa banda.',
+               en: 'They go wide: our winger (3) steps out and the whole team shifts to that side.' } },
+        { m: { A5: [5.2, 9.6], A3: [4.9, 12.2], ball: [5.4, 10.6, 0.6, 1] },
+          c: { es: 'Encerrado en la banda: el pívot (5) dobla la presión y robamos.',
+               en: 'Trapped against the touchline: the pivot (5) doubles up and we win it back.' } },
+      ],
+    },
+    {
+      id: 'repliegue-media-pista', family: 'defensa',
+      name: { es: 'Repliegue a media pista con ayudas', en: 'Halfway block with cover' },
+      steps: [
+        { at: { A1: [10, 38], A2: [10, 29], A3: [5, 24], A4: [15, 24], A5: [10, 20.5],
+                B1: [10, 1.5], B2: [10, 13], B3: [4, 17], B4: [16, 17], B5: [10, 27], ball: [10, 14.2] },
+          c: { es: 'Repliegue en rombo a media pista: dejamos salir al rival y defendemos juntos.',
+               en: 'Drop into a diamond at halfway: let them come and defend together.' } },
+        { m: { B2: [10.6, 16.4], ball: [10.8, 17.6], A5: [11.6, 19.2, 0.2, 1] },
+          c: { es: 'Su cierre avanza y nuestro pívot (5) le orienta hacia la banda.',
+               en: 'Their defender steps up and our pivot (5) shows him towards the touchline.' } },
+        { m: { ball: [4.6, 18, 0, 0.6], A3: [4.8, 20, 0.3, 1], A4: [12.6, 24.2], A5: [8.4, 18], A2: [8.8, 28.6], B5: [8.2, 26.4] },
+          c: { es: 'Pase a su ala: nuestro ala (3) sale y el cierre (2) se acerca para ayudar.',
+               en: 'Ball to their winger: our winger (3) closes and the defender (2) moves across to help.' } },
+        { m: { ball: [6.5, 23.9, 0, 0.8], A2: [7, 25, 0, 0.8], A4: [10.2, 28.4] },
+          c: { es: 'Buscan al pívot: el cierre (2) anticipa y el ala (4) cubre su espalda.',
+               en: 'They look for the pivot: the defender (2) reads it and the winger (4) covers behind him.' } },
+      ],
+    },
+  ];
+
   const GK_FILL = '#22272e';
   const MARKER = '#ffd400';
   const INK = '#15181c';
@@ -420,6 +756,7 @@
   const layerStrokes = document.getElementById('strokes');
   const layerLive = document.getElementById('liveStrokes');
   const layerTokens = document.getElementById('tokens');
+  const layerTrails = document.getElementById('trails');
   const hint = document.getElementById('hint');
   const live = document.getElementById('live');
 
@@ -597,6 +934,11 @@
     for (const o of allTokens()) drawToken(o);
     if (state.selected) state.selected.el.classList.add('selected');
     renderStrokes();
+    if (player.play && !player.anim) {              // el tamaño de las fichas cambió: recolocar
+      player.frames = framesOf(player.play);
+      applyFrame(player.frames[player.step]);
+    }
+    renderTrails();
   }
 
   // ---------- historial (Deshacer) ----------
@@ -746,6 +1088,11 @@
     keepAwake();
     if (e.button > 0) return;
     e.preventDefault();
+    if (player.play) {
+      // Viendo una jugada preparada las fichas no se mueven: así no se estropea con un toque.
+      flashHint('Para mover fichas, pulsa «Usar en la pizarra».');
+      return;
+    }
     svg.setPointerCapture(e.pointerId);
 
     if (state.mode === 'draw') {
@@ -853,7 +1200,7 @@
   const ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
   layerTokens.addEventListener('keydown', e => {
     const g = e.target.closest('.token');
-    if (!g) return;
+    if (!g || player.play) return;
     const o = findObj(g.dataset.id);
     if (ARROWS[e.key]) {
       e.preventDefault();
@@ -1009,12 +1356,80 @@
     }
   }
 
+  // Pestañas Preparadas / Mis jugadas
+  const tabs = [document.getElementById('tabPrep'), document.getElementById('tabMine')];
+  let lastTab = null;
+  function selectTab(tab, focus = false) {
+    for (const b of tabs) {
+      const on = b === tab;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+      document.getElementById(b.getAttribute('aria-controls')).hidden = !on;
+    }
+    lastTab = tab;
+    if (focus) tab.focus();
+  }
+  for (const b of tabs) {
+    b.addEventListener('click', () => selectTab(b));
+    b.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      selectTab(tabs[(tabs.indexOf(b) + 1) % tabs.length], true);
+    });
+  }
+
+  const prepList = document.getElementById('prepList');
+  function renderPrepList() {
+    prepList.replaceChildren();
+    for (const fam of FAMILIES) {
+      const h = document.createElement('h3');
+      h.textContent = t(fam.name);
+      const ul = document.createElement('ul');
+      ul.className = 'list';
+      ul.style.marginTop = '0';
+      for (const play of PREP.filter(p => p.family === fam.id)) {
+        const li = document.createElement('li');
+        const info = document.createElement('div');
+        info.className = 'info';
+        const name = document.createElement('div');
+        name.className = 'name';
+        name.textContent = t(play.name);
+        const meta = document.createElement('div');
+        meta.className = 'date';
+        meta.textContent = `${play.steps.length - 1} pasos`;
+        info.append(name, meta);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dbtn primary';
+        btn.dataset.prep = play.id;
+        btn.textContent = 'Ver';
+        btn.setAttribute('aria-label', `Ver ${t(play.name)}`);
+        li.append(info, btn);
+        ul.appendChild(li);
+      }
+      prepList.append(h, ul);
+    }
+  }
+  prepList.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-prep]');
+    if (!btn) return;
+    const play = PREP.find(p => p.id === btn.dataset.prep);
+    if (!play) return;
+    playsDlg.close();
+    enterPlay(play);
+  });
+
   document.getElementById('btnPlays').addEventListener('click', () => {
     select(null);
     playName.value = '';
     playsStatus.textContent = '';
     renderPlayList();
+    renderPrepList();
+    updateInstallEntry();
+    // Primera vez: Preparadas si aún no hay jugadas propias; después, la última pestaña usada.
+    selectTab(lastTab || (readPlays().length ? tabs[1] : tabs[0]));
     playsDlg.showModal();
+    lastTab.focus();
   });
   document.getElementById('playsClose').addEventListener('click', () => playsDlg.close());
 
@@ -1069,12 +1484,388 @@
     }
   });
 
+  // ---------- reproductor de jugadas preparadas ----------
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const STEP_MS = 1300;            // duración por defecto de un paso
+  const AUTO_GAP_MS = 900;         // pausa entre pasos al reproducir seguida
+  const AUTO_GAP_REDUCED_MS = 2600;
+  const btnPrev = document.getElementById('btnPrev');
+  const btnPlay = document.getElementById('btnPlay');
+  const btnNext = document.getElementById('btnNext');
+  const btnPlayText = document.getElementById('btnPlayText');
+  const icoPlay = document.getElementById('icoPlay');
+  const icoPause = document.getElementById('icoPause');
+  const icoAgain = document.getElementById('icoAgain');
+  const playNameEl = document.getElementById('playTitle');
+  const playStepEl = document.getElementById('playStep');
+  const playCaptionEl = document.getElementById('playCaption');
+  const player = { play: null, frames: null, step: 0, anim: null, auto: false, timer: null, before: null };
+
+  // Posición de cada ficha en cada paso, ya separada para que ninguna tape el dorsal de otra.
+  function framesOf(play) {
+    const frames = [];
+    let cur = {};
+    play.steps.forEach((st, i) => {
+      cur = { ...cur };
+      const src = i === 0 ? st.at : st.m;
+      for (const [id, v] of Object.entries(src)) cur[id] = [v[0], v[1]];
+      frames.push(declutter(cur));
+    });
+    return frames;
+  }
+
+  // En un móvil pequeño cada imán mide unos 2,6 m de pista, más que la distancia real de un marcaje.
+  // Se separan las fichas solapadas según su tamaño en pantalla. El balón solo cede ante quien lo
+  // lleva (el jugador más cercano); los demás le dejan sitio. Entre jugadores cede el rival, y entre
+  // compañeros los dos a medias: nuestro equipo mantiene su sitio frente al rival.
+  function declutter(frame) {
+    const ids = Object.keys(frame);
+    const pos = Object.fromEntries(ids.map(id => [id, [frame[id][0], frame[id][1]]]));
+    const rad = id => (id === 'ball' ? view.rBall : view.rPlayer);
+    let carrier = null, best = Infinity;
+    if (pos.ball) {
+      for (const id of ids) {
+        if (id === 'ball') continue;
+        const d = dist(pos[id], pos.ball);
+        if (d < best) { best = d; carrier = id; }
+      }
+    }
+    const shift = (id, ux, uy, amount) => {
+      const [x0, y0] = pos[id];
+      const x = clamp(x0 + ux * amount, 0, W), y = clamp(y0 + uy * amount, 0, H);
+      pos[id] = [x, y];
+      return Math.hypot(x - x0, y - y0);
+    };
+    for (let it = 0; it < 8; it++) {
+      let moved = false;
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = i + 1; j < ids.length; j++) {
+          const a = ids[i], b = ids[j];
+          const need = (rad(a) + rad(b)) * 0.94;
+          let dx = pos[b][0] - pos[a][0], dy = pos[b][1] - pos[a][1];
+          let d = Math.hypot(dx, dy);
+          if (d >= need) continue;
+          if (d < 1e-3) { dx = 0; dy = -1; d = 1e-3; }
+          const ux = dx / d, uy = dy / d, push = need - d;
+          let [wa, wb] = [0.5, 0.5];
+          if (b === 'ball') [wa, wb] = a === carrier ? [0, 1] : [1, 0];
+          else if (a === 'ball') [wa, wb] = b === carrier ? [1, 0] : [0, 1];
+          else if (a[0] !== b[0]) [wa, wb] = a[0] === 'B' ? [1, 0] : [0, 1];
+          let doneA = wa ? shift(a, -ux, -uy, push * wa) : 0;
+          let doneB = wb ? shift(b, ux, uy, push * wb) : 0;
+          const left = push - doneA - doneB;       // contra la línea de banda: empuja el otro
+          if (left > 0.01) {
+            if (!wa) doneA = shift(a, -ux, -uy, left);
+            else if (!wb) doneB = shift(b, ux, uy, left);
+          }
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    return pos;
+  }
+
+  function applyFrame(f) {
+    for (const [id, [x, y]] of Object.entries(f)) {
+      const o = findObj(id);
+      if (o) setPos(o, x, y);
+    }
+  }
+
+  // Trayectorias del paso actual: discontinuas para jugadores, de puntos para el balón.
+  function trailShape(a, b, isBall, rival) {
+    const g = el('g', { opacity: rival ? 0.75 : 1 });
+    const len = dist(a, b);
+    if (len < 0.6) return g;
+    const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
+    const stop = (isBall ? view.rBall : view.rPlayer) + 0.25;   // la punta queda antes de la ficha
+    if (len <= stop + 0.4) return g;
+    const P = [b[0] - ux * stop, b[1] - uy * stop];
+    const sw = view.sw * 0.7;
+    const common = { fill: 'none', stroke: '#fff', 'stroke-width': sw, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+    g.appendChild(el('path', {
+      d: `M${r3(a[0])} ${r3(a[1])} L${r3(P[0])} ${r3(P[1])}`, ...common,
+      'stroke-dasharray': isBall ? `0 ${r3(sw * 2.4)}` : `${r3(sw * 3)} ${r3(sw * 2.2)}`,
+    }));
+    const HL = sw * 3.6, HW = HL * 0.7, nx = -uy, ny = ux;
+    const bx = P[0] - ux * HL, by = P[1] - uy * HL;
+    g.appendChild(el('path', {
+      d: `M${r3(bx + nx * HW)} ${r3(by + ny * HW)} L${r3(P[0])} ${r3(P[1])} L${r3(bx - nx * HW)} ${r3(by - ny * HW)}`, ...common,
+    }));
+    return g;
+  }
+
+  function renderTrails() {
+    layerTrails.replaceChildren();
+    if (!player.play || player.anim || player.step === 0) return;
+    const prev = player.frames[player.step - 1], cur = player.frames[player.step];
+    for (const id of Object.keys(player.play.steps[player.step].m)) {
+      layerTrails.appendChild(trailShape(prev[id], cur[id], id === 'ball', id[0] === 'B'));
+    }
+  }
+
+  const easeInOut = x => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const easeOut = x => 1 - Math.pow(1 - x, 3);
+
+  function finishAnim() {
+    if (!player.anim) return;
+    cancelAnimationFrame(player.anim.raf);
+    applyFrame(player.frames[player.anim.step]);
+    player.anim = null;
+  }
+
+  function animateStep(i, done) {
+    const st = player.play.steps[i];
+    const from = player.frames[i - 1], to = player.frames[i];
+    const dur = st.dur || STEP_MS;
+    const moves = Object.entries(st.m).map(([id, v]) => ({
+      o: findObj(id), a: from[id], b: to[id], t0: v[2] ?? 0, t1: v[3] ?? 1, ease: id === 'ball' ? easeOut : easeInOut,
+    }));
+    const start = performance.now();
+    const anim = { step: i, raf: 0 };
+    const frame = now => {
+      const k = Math.min(1, (now - start) / dur);
+      for (const m of moves) {
+        const local = clamp((k - m.t0) / (m.t1 - m.t0 || 1), 0, 1);
+        const e = m.ease(local);
+        setPos(m.o, m.a[0] + (m.b[0] - m.a[0]) * e, m.a[1] + (m.b[1] - m.a[1]) * e);
+      }
+      if (k < 1) { anim.raf = requestAnimationFrame(frame); return; }
+      player.anim = null;
+      done();
+    };
+    player.anim = anim;
+    anim.raf = requestAnimationFrame(frame);
+  }
+
+  function updatePlayerUI() {
+    const last = player.play.steps.length - 1;
+    const i = player.step;
+    playNameEl.textContent = t(player.play.name);
+    playStepEl.textContent = i === 0 ? 'Inicio' : `Paso ${i} de ${last}`;
+    playCaptionEl.textContent = t(player.play.steps[i].c);
+    btnPrev.disabled = i === 0;
+    btnNext.disabled = i === last;
+    const mode = player.auto ? 'pause' : (i === last ? 'again' : 'play');
+    btnPlayText.textContent = { play: 'Reproducir', pause: 'Pausa', again: 'Repetir' }[mode];
+    icoPlay.hidden = mode !== 'play';
+    icoPause.hidden = mode !== 'pause';
+    icoAgain.hidden = mode !== 'again';
+  }
+
+  function announceStep() {
+    const i = player.step;
+    live.textContent = `${i === 0 ? 'Inicio' : `Paso ${i} de ${player.play.steps.length - 1}`}. ${t(player.play.steps[i].c)}`;
+  }
+
+  function stepShown() {
+    renderTrails();
+    updatePlayerUI();
+    announceStep();
+    if (!player.auto) return;
+    if (player.step < player.play.steps.length - 1) {
+      player.timer = setTimeout(() => goStep(player.step + 1, true), reduceMotion.matches ? AUTO_GAP_REDUCED_MS : AUTO_GAP_MS);
+    } else {
+      player.auto = false;
+      updatePlayerUI();
+    }
+  }
+
+  function goStep(i, animate) {
+    clearTimeout(player.timer);
+    finishAnim();
+    const from = player.step;
+    player.step = i;
+    layerTrails.replaceChildren();
+    updatePlayerUI();
+    if (animate && i === from + 1 && !reduceMotion.matches) {
+      animateStep(i, stepShown);
+    } else {
+      applyFrame(player.frames[i]);
+      stepShown();
+    }
+  }
+
+  function stopAuto() {
+    player.auto = false;
+    clearTimeout(player.timer);
+  }
+
+  function setTokensFocusable(on) {
+    for (const o of allTokens()) o.el.setAttribute('tabindex', on ? '0' : '-1');
+  }
+
+  function enterPlay(play) {
+    cancelInteractions();
+    if (state.mode !== 'move') setMode('move');
+    select(null);
+    player.before = capture();          // la pizarra tal como estaba, para Salir
+    player.play = play;
+    hideToast();
+    installBox.hidden = true;
+    player.frames = framesOf(play);
+    player.step = 0;
+    player.auto = false;
+    state.strokes = [];
+    renderStrokes();
+    for (const p of state.players) setNum(p, p.index + 1);
+    document.body.classList.add('playing');
+    setTokensFocusable(false);
+    applyFrame(player.frames[0]);
+    stepShown();
+    keepAwake();
+    btnNext.focus();
+  }
+
+  function leavePlay() {
+    stopAuto();
+    finishAnim();
+    player.play = null;
+    layerTrails.replaceChildren();
+    document.body.classList.remove('playing');
+    setTokensFocusable(true);
+    hint.hidden = true;
+  }
+
+  btnNext.addEventListener('click', () => {
+    stopAuto();
+    if (player.step < player.play.steps.length - 1) goStep(player.step + 1, true);
+  });
+  btnPrev.addEventListener('click', () => {
+    stopAuto();
+    if (player.step > 0) goStep(player.step - 1, false);
+  });
+  btnPlay.addEventListener('click', togglePlay);
+  function togglePlay() {
+    if (player.auto) {                       // Pausa: el paso en marcha termina y se para
+      stopAuto();
+      updatePlayerUI();
+      return;
+    }
+    player.auto = true;
+    if (player.step === player.play.steps.length - 1) {
+      goStep(0, false);                      // Repetir desde el inicio
+    } else if (!player.anim) {
+      goStep(player.step + 1, true);
+    } else {
+      updatePlayerUI();
+    }
+  }
+  document.getElementById('btnExit').addEventListener('click', exitPlay);
+  function exitPlay() {
+    const before = player.before;
+    leavePlay();
+    restore(before);
+    live.textContent = 'Has salido de la jugada; la pizarra está como antes.';
+    document.getElementById('btnPlays').focus();
+  }
+  document.getElementById('btnUse').addEventListener('click', () => {
+    const before = player.before;
+    leavePlay();
+    history.push(before);                    // Deshacer vuelve a la pizarra de antes
+    if (history.length > HISTORY_MAX) history.shift();
+    btnUndo.disabled = false;
+    live.textContent = 'Jugada en la pizarra: ya puedes mover las fichas, dibujar o guardarla.';
+    flashHint('Jugada en la pizarra: muévela, dibuja o guárdala.');
+    document.getElementById('btnPlays').focus();
+  });
+
+  // Teclado mientras se ve la jugada: ← → pasos, espacio reproduce o pausa, Esc sale.
+  document.addEventListener('keydown', e => {
+    if (!player.play || document.querySelector('dialog[open]')) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); btnNext.click(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); btnPrev.click(); }
+    else if (e.key === 'Escape') { e.preventDefault(); exitPlay(); }
+    else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); togglePlay(); }
+  });
+
+  let hintTimer = null;
+  function flashHint(msg) {
+    clearTimeout(hintTimer);
+    hint.textContent = msg;
+    hint.hidden = false;
+    hint.classList.remove('at-bottom');
+    hintTimer = setTimeout(() => { if (hint.textContent === msg) hint.hidden = true; }, 2600);
+  }
+
+  // ---------- instalación ----------
+  // Android/Chrome: se guarda el aviso del navegador y se ofrece con un botón propio.
+  // iPhone/iPad: Safari no tiene aviso; se explica el gesto de Compartir.
+  const INSTALL_KEY = 'pizarra-futsal:instalar-descartado';
+  const installBox = document.getElementById('install');
+  const installText = document.getElementById('installText');
+  const installGo = document.getElementById('installGo');
+  const installLater = document.getElementById('installLater');
+  const dlgInstall = document.getElementById('dlgInstall');
+  const SHARE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5v10h14V11h-1"/></svg>';
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let installPrompt = null;
+  let installDismissed = false;
+  try { installDismissed = localStorage.getItem(INSTALL_KEY) === '1'; } catch (_) { /* sin almacenamiento */ }
+
+  const canInstall = () => !standalone() && (installPrompt || isIOS);
+
+  function showInstall(force = false) {
+    if (!canInstall() || (!force && (installDismissed || !toast.hidden || player.play))) return;
+    if (installPrompt) {
+      installText.textContent = 'Instala la pizarra: se abre como una app y funciona sin conexión en la pista.';
+      installGo.textContent = 'Instalar';
+      installGo.hidden = false;
+      installLater.textContent = 'Ahora no';
+    } else {
+      installText.innerHTML = `Para instalarla, toca Compartir ${SHARE_ICON} en Safari y luego «Añadir a pantalla de inicio».`;
+      installGo.hidden = true;
+      installLater.textContent = 'Entendido';
+    }
+    installBox.hidden = false;
+  }
+  function hideInstall(remember) {
+    installBox.hidden = true;
+    if (remember) {
+      installDismissed = true;
+      try { localStorage.setItem(INSTALL_KEY, '1'); } catch (_) { /* sin almacenamiento */ }
+    }
+  }
+  function updateInstallEntry() {
+    dlgInstall.hidden = !canInstall();
+  }
+
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();          // en lugar de la barra de Chrome, nuestro aviso
+    installPrompt = e;
+    showInstall();
+  });
+  window.addEventListener('appinstalled', () => {
+    installPrompt = null;
+    hideInstall(false);
+    updateInstallEntry();
+    live.textContent = 'Pizarra instalada';
+  });
+  installGo.addEventListener('click', async () => {
+    if (!installPrompt) return;
+    const p = installPrompt;
+    installPrompt = null;
+    hideInstall(false);
+    p.prompt();
+    try { await p.userChoice; } catch (_) { /* el navegador no informa */ }
+    updateInstallEntry();
+  });
+  installLater.addEventListener('click', () => hideInstall(true));
+  dlgInstall.addEventListener('click', () => {
+    playsDlg.close();
+    if (installPrompt) installGo.click();
+    else showInstall(true);
+  });
+
   // ---------- consejo de primer uso ----------
   const toast = document.getElementById('toast');
   function hideToast() {
     if (toast.hidden) return;
     toast.hidden = true;
     try { localStorage.setItem(TIP_KEY, '1'); } catch (_) { /* sin almacenamiento */ }
+    setTimeout(showInstall, 400);       // después del consejo, si se puede instalar
   }
   let tipSeen = false;
   try { tipSeen = localStorage.getItem(TIP_KEY) === '1'; } catch (_) { /* sin almacenamiento */ }
@@ -1093,6 +1884,7 @@
   landscapeMQ.addEventListener('change', layout);
   if (document.fonts) document.fonts.ready.then(layout);
   keepAwake();
+  if (isIOS) setTimeout(showInstall, 1500);   // en Android espera al aviso de Chrome
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

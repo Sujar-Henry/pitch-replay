@@ -220,11 +220,22 @@ works offline once opened. The interface is in Spanish.
 | Dibujar | Draws arrows on the court until you tap it again |
 | Deshacer | Undoes the last move, formation, number or drawing |
 | Borrar trazos | Clears the arrows |
-| Jugadas | Saves and loads plays on the device |
+| Jugadas > Preparadas | Opens one of eight ready-made plays (set pieces, positional attack, beating the press, defending) |
+| Jugadas > Mis jugadas | Saves and loads your own plays on the device |
+
+A ready-made play shows the starting position and one sentence per step.
+Siguiente animates the next step and leaves the runs and passes drawn as dashed
+and dotted lines; Anterior goes back; Reproducir plays the rest of it. Tokens
+cannot be dragged while a play is shown: Usar en la pizarra puts the current
+step on the normal board, and Salir returns the board exactly as it was. The
+step sentences are written in Spanish and English; the interface shows Spanish.
 
 Turning the phone lays the court on its side. From a keyboard, Tab selects a
 player, the arrow keys move it 0.5 m (2 m with Shift) and Enter changes the
-number. Players are announced to screen readers, for example "Naranja 3".
+number; in a ready-made play, the arrow keys change step, Space plays or
+pauses and Esc leaves. Players and steps are announced to screen readers, for
+example "Naranja 3". With reduced motion turned on, steps change without
+animation.
 
 To try it, serve the folder and open <http://localhost:8000>:
 
@@ -241,8 +252,9 @@ git subtree split --prefix pizarra-futsal -b gh-pages
 git push origin gh-pages
 ```
 
-On Android, open the page in Chrome and choose Install app. On iPhone, open it
-in Safari and choose Share, then Add to Home Screen. Saved plays live in the
+On Android, Chrome's install offer appears inside the board as an Instalar
+button, and Jugadas keeps an Instalar la app button for later. On iPhone, the
+board explains the Safari gesture: Share, then Add to Home Screen. Saved plays live in the
 browser's storage (`localStorage`), so they stay on that device; on iPhone,
 Safari and the installed app keep separate lists. After changing any file,
 bump `CACHE` in `pizarra-futsal/sw.js`, or installed copies keep the old

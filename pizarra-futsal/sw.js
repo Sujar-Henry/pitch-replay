@@ -1,5 +1,5 @@
 // Service worker: cache-first de todos los archivos de la app.
-const CACHE = 'pizarra-v4';
+const CACHE = 'pizarra-v5';
 const ASSETS = [
   './',
   './index.html',
