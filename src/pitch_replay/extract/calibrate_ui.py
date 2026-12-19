@@ -6,10 +6,12 @@ import os
 import cv2
 import numpy as np
 from .video import VideoInfo, VideoReader
+from ..pitch import FUTSAL_AREA_RADIUS, FUTSAL_POST_Y, pitch_spec
 from .pitch_model import LANDMARKS, landmarks
 from .calibration import (
     Calibration,
     Keyframe,
+    learn_surface,
     load_calibration,
     save_calibration,
     camera_motion,
@@ -69,16 +71,39 @@ class ImageViewport:
 
 class CalibrationSession:
     def __init__(
-        self, info: VideoInfo, every_s: float = 4.0, existing: Calibration | None = None
+        self,
+        info: VideoInfo,
+        every_s: float = 4.0,
+        existing: Calibration | None = None,
+        pitch: str | None = None,
+        size: tuple[float, float] | None = None,
     ):
         if not np.isfinite(every_s) or every_s <= 0:
             raise ValueError("every_s must be positive")
         self.info = info
-        self.calibration = (
-            deepcopy(existing)
-            if existing
-            else Calibration(str(info.path.resolve()), info.fps, 105.0, 68.0, [])
-        )
+        if existing:
+            if pitch is not None and pitch != existing.pitch:
+                raise ValueError(
+                    f"existing calibration is for {existing.pitch}, not {pitch}"
+                )
+            if size is not None and tuple(size) != (
+                existing.pitch_length,
+                existing.pitch_width,
+            ):
+                raise ValueError(
+                    "existing calibration has pitch size "
+                    f"{existing.pitch_length:g}x{existing.pitch_width:g}"
+                )
+            self.calibration = deepcopy(existing)
+        else:
+            spec = pitch_spec(pitch or "football")
+            length, width = size or (spec.default_length, spec.default_width)
+            spec.check_size(length, width)
+            self.calibration = Calibration(
+                str(info.path.resolve()), info.fps, length, width, [], spec.kind
+            )
+        c = self.calibration
+        self.table = landmarks(c.pitch_length, c.pitch_width, c.pitch)
         step = max(1, round(every_s * info.fps))
         frames = sorted(
             set(range(0, info.n_frames, step))
@@ -89,19 +114,21 @@ class CalibrationSession:
         self.keyframe_frames = sorted(k.frame for k in self.calibration.keyframes)
         self.calibration.keyframes.sort(key=lambda k: k.frame)
         self.current = 0
-        self.active_landmark = next(iter(LANDMARKS))
+        self.active_landmark = next(iter(self.table))
         self._history = []
         self._status_cache = {}
 
     def select_landmark(self, name: str) -> None:
-        if name not in LANDMARKS:
+        if name not in self.table:
             raise ValueError(f"unknown landmark: {name}")
         self.active_landmark = next(
-            n for n in canonical_landmarks() if LANDMARKS[n] == LANDMARKS[name]
+            n
+            for n in canonical_landmarks(self.table)
+            if self.table[n] == self.table[name]
         )
 
     def cycle_landmark(self):
-        names = canonical_landmarks()
+        names = canonical_landmarks(self.table)
         self.active_landmark = names[
             (names.index(self.active_landmark) + 1) % len(names)
         ]
@@ -147,7 +174,7 @@ class CalibrationSession:
         points[self.active_landmark] = (float(px), float(py))
         if k.confirmed is not None and self.active_landmark not in k.confirmed:
             k.confirmed.append(self.active_landmark)
-        names = canonical_landmarks()
+        names = canonical_landmarks(self.table)
         start = names.index(self.active_landmark) + 1
         self.active_landmark = next(
             (n for n in names[start:] + names[:start] if n not in points),
@@ -198,7 +225,8 @@ class CalibrationSession:
 
     def status(self) -> dict:
         result = {}
-        table = landmarks(self.calibration.pitch_length, self.calibration.pitch_width)
+        table = self.table
+        limit = pitch_spec(self.calibration.pitch).max_calibration_error_m
         for k in self.calibration.keyframes:
             stamp = (
                 tuple(k.points.items()),
@@ -221,9 +249,9 @@ class CalibrationSession:
                     fit = fit_homography(
                         list(points.values()), [table[n] for n in points]
                     )
-                    if not np.isnan(fit.residual_m) and fit.residual_m > 3:
+                    if not np.isnan(fit.residual_m) and fit.residual_m > limit:
                         raise CalibrationError(
-                            f"leave-one-out error {fit.residual_m:.2f} m exceeds 3 m"
+                            f"leave-one-out error {fit.residual_m:.2f} m exceeds {limit:g} m"
                         )
                     value = {
                         "n_points": len(points),
@@ -248,7 +276,12 @@ class CalibrationSession:
         return deepcopy(self.calibration)
 
 
-def template_lines(length=105.0, width=68.0):
+def template_lines(length=None, width=None, kind="football"):
+    spec = pitch_spec(kind)
+    length = spec.default_length if length is None else length
+    width = spec.default_width if width is None else width
+    if kind == "futsal":
+        return _futsal_template(length, width)
     lines = [
         [
             (-length / 2, -width / 2),
@@ -274,6 +307,36 @@ def template_lines(length=105.0, width=68.0):
     return lines
 
 
+def _futsal_template(length, width):
+    lines = [
+        [
+            (-length / 2, -width / 2),
+            (length / 2, -width / 2),
+            (length / 2, width / 2),
+            (-length / 2, width / 2),
+            (-length / 2, -width / 2),
+        ],
+        [(0, -width / 2), (0, width / 2)],
+    ]
+    angles = np.linspace(0, 2 * np.pi, 60)
+    r = pitch_spec("futsal").centre_radius
+    lines.append(np.column_stack((r * np.cos(angles), r * np.sin(angles))))
+    post, radius = FUTSAL_POST_Y, FUTSAL_AREA_RADIUS
+    quarter = np.linspace(0, np.pi / 2, 30)
+    for s in (-1, 1):
+        goal = s * length / 2
+        # Far arc (around the top post), straight line, near arc.
+        top = [
+            (goal - s * radius * np.sin(a), -post - radius * np.cos(a)) for a in quarter
+        ]
+        bottom = [
+            (goal - s * radius * np.sin(a), post + radius * np.cos(a))
+            for a in quarter[::-1]
+        ]
+        lines.append(np.array(top + bottom))
+    return lines
+
+
 def preplace(session, reader, previous):
     """Propagate clicks only into an empty next keyframe, with failed flow left empty."""
     old, new = (
@@ -284,9 +347,23 @@ def preplace(session, reader, previous):
         return
     points = np.array(list(old.points.values()), dtype=float)
     image = reader.read(old.frame)
+    surface = None
+    if session.calibration.pitch != "football":
+        # Courts are not green: learn the floor from the fitted previous frame.
+        H = session.status()[old.frame]["H"]
+        if H is None:
+            return
+        c = session.calibration
+        surface = learn_surface([(image, H)], c.pitch_length, c.pitch_width)
+        if surface is None:
+            return
     for frame in range(old.frame + 1, new.frame + 1):
         current = reader.read(frame)
-        A = camera_motion(image, current)
+        A = (
+            camera_motion(image, current)
+            if surface is None
+            else camera_motion(image, current, surface=surface)
+        )
         if A is None:
             return
         points = project(A, points)
@@ -296,13 +373,18 @@ def preplace(session, reader, previous):
 
 
 def run_calibrate(
-    video: Path, out: Path, every_s: float = 4.0, max_frames: int | None = None
+    video: Path,
+    out: Path,
+    every_s: float = 4.0,
+    max_frames: int | None = None,
+    pitch: str | None = None,
+    size: tuple[float, float] | None = None,
 ) -> None:
     with VideoReader(video) as reader:
-        _run_calibrate(reader, out, every_s, max_frames)
+        _run_calibrate(reader, out, every_s, max_frames, pitch, size)
 
 
-def _run_calibrate(reader, out, every_s=4.0, max_frames=None):
+def _run_calibrate(reader, out, every_s=4.0, max_frames=None, pitch=None, size=None):
     os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
     import pygame
 
@@ -317,7 +399,7 @@ def _run_calibrate(reader, out, every_s=4.0, max_frames=None):
         ]
         if not existing.keyframes:
             existing = None
-    session = CalibrationSession(info, every_s, existing)
+    session = CalibrationSession(info, every_s, existing, pitch, size)
     if not session.keyframe_frames:
         raise ValueError("nothing to calibrate")
     pygame.display.init()
@@ -327,10 +409,10 @@ def _run_calibrate(reader, out, every_s=4.0, max_frames=None):
         pygame.display.set_caption("pitch-replay calibration — far/top is negative y")
         font = pygame.font.Font(None, 20)
         clock = pygame.time.Clock()
-        table = landmarks(
-            session.calibration.pitch_length, session.calibration.pitch_width
-        )
+        table = session.table
         names = canonical_landmarks(table)
+        c = session.calibration
+        template = template_lines(c.pitch_length, c.pitch_width, c.pitch)
         drawn, running = 0, True
         chosen = session.keyframe_frames[0]
         decoded_frame = None
@@ -340,7 +422,8 @@ def _run_calibrate(reader, out, every_s=4.0, max_frames=None):
             sw, sh = screen.get_size()
             view.rect = (12, 70, max(160, sw - 370), max(120, sh - 270))
             dc = (sw - 178, 290)
-            ds = min(3.0, (sh - 270) / 80)
+            # 3 px/m for a 105 x 68 pitch; small courts are scaled up to fit.
+            ds = min(315 / c.pitch_length, (sh - 270) / (c.pitch_width + 12))
             diagram = {
                 n: (round(dc[0] + table[n][0] * ds), round(dc[1] + table[n][1] * ds))
                 for n in names
@@ -433,9 +516,7 @@ def _run_calibrate(reader, out, every_s=4.0, max_frames=None):
             screen.fill((15, 25, 31))
             image = decoded.copy()
             if chosen == k.frame and status["H"] is not None:
-                for line in template_lines(
-                    session.calibration.pitch_length, session.calibration.pitch_width
-                ):
+                for line in template:
                     pts = unproject(status["H"], line)
                     if np.isfinite(pts).all():
                         cv2.polylines(
@@ -464,12 +545,15 @@ def _run_calibrate(reader, out, every_s=4.0, max_frames=None):
                         n.replace("penalty_area", "PA")
                         .replace("centre_circle", "CC")
                         .replace("goal_area", "GA")
+                        .replace("second_penalty_spot", "10m")
+                        .replace("penalty_spot", "6m" if c.pitch == "futsal" else "11m")
+                        .replace("goal_post", "post")
                     )
                     screen.blit(
                         font.render(short, True, colour), (pos[0] + 7, pos[1] - 10)
                     )
                 screen.set_clip(None)
-            for line in template_lines():
+            for line in template:
                 pygame.draw.lines(
                     screen,
                     (170, 200, 185),

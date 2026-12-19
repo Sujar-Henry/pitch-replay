@@ -5,9 +5,18 @@ import math
 import numpy as np
 import pandas as pd
 
-from .tracking import Clip
+from .pitch import pitch_spec
+from .tracking import Clip, MatchMeta
 
 SPRINT_THRESHOLD_MPS = 7.0
+JUMP_SPAN_S = 0.2
+
+
+def sprint_threshold(meta: MatchMeta) -> float:
+    """Football uses SPRINT_THRESHOLD_MPS; other pitch kinds use their spec."""
+    if meta.pitch == "football":
+        return SPRINT_THRESHOLD_MPS
+    return pitch_spec(meta.pitch).sprint_threshold_mps
 
 
 def _usable_rows(clip: Clip) -> pd.DataFrame:
@@ -16,7 +25,14 @@ def _usable_rows(clip: Clip) -> pd.DataFrame:
     return df.loc[df.observed & usable[df.frame.to_numpy()]]
 
 
-def track_kinematics(clip: Clip, max_speed: float = 12.0) -> pd.DataFrame:
+def max_player_speed(meta: MatchMeta) -> float:
+    """Fastest believable player step; faster ones are glitches, not running."""
+    return pitch_spec(meta.pitch).max_player_speed_mps
+
+
+def track_kinematics(clip: Clip, max_speed: float | None = None) -> pd.DataFrame:
+    if max_speed is None:
+        max_speed = max_player_speed(clip.meta)
     df = (
         clip.frames.loc[clip.frames.role != "ball"]
         .sort_values(["track_id", "frame"])
@@ -37,10 +53,98 @@ def track_kinematics(clip: Clip, max_speed: float = 12.0) -> pd.DataFrame:
     return result.sort_values(["frame", "track_id"]).reset_index(drop=True)
 
 
-def possession(clip: Clip, radius_m: float = 2.5) -> pd.DataFrame:
+def _ball_speeds(balls: pd.DataFrame, fps: float) -> pd.Series:
+    """Centred ball speed per frame; NaN where a neighbouring frame is missing."""
+    balls = balls.set_index("frame").sort_index()
+    xy = balls[["x", "y"]]
+    before = xy.reindex(balls.index - 1).to_numpy()
+    after = xy.reindex(balls.index + 1).to_numpy()
+    here = xy.to_numpy()
+    centred = np.hypot(*(after - before).T) * fps / 2
+    forward = np.hypot(*(after - here).T) * fps
+    backward = np.hypot(*(here - before).T) * fps
+    speed = np.where(
+        np.isfinite(centred), centred, np.where(np.isfinite(forward), forward, backward)
+    )
+    return pd.Series(speed, index=balls.index)
+
+
+POSSESSION_LOST_S = 1.0
+
+
+def _sticky(nearest: pd.DataFrame, hold: int, fps: float) -> pd.DataFrame:
+    """Keep the owner until a challenger is nearest across ``hold`` frames.
+
+    ``nearest`` holds one row per frame with a player near the ball. A
+    challenger takes over once its unbroken run of nearest frames spans
+    ``hold`` frames, backdated to the run's start; until then its frames go to
+    the current owner. Frames are counted in time, not rows, because the ball
+    is not detected in every frame. After ``POSSESSION_LOST_S`` without anyone
+    near the ball there is no current owner, and an unconfirmed challenger's
+    frames stay unowned. The position columns keep where the assigned owner
+    last had the ball itself, so passes measure real ball travel.
+    """
+    if hold <= 1 or nearest.empty:
+        return nearest
+    rows = nearest.sort_values("frame")
+    frames = rows.frame.to_numpy()
+    tracks = rows.track_id.to_numpy()
+    xy = rows[["x", "y"]].to_numpy(dtype=float)
+    owner = np.full(len(rows), -1, dtype=np.int64)  # index of the owner's row
+    current, last_frame, streak = -1, None, []
+    for i, f in enumerate(frames):
+        if last_frame is not None and f - last_frame > POSSESSION_LOST_S * fps:
+            current, streak = -1, []
+        last_frame = f
+        if current >= 0 and tracks[i] == tracks[current]:
+            current, streak = i, []
+            owner[i] = i
+            continue
+        if not streak or tracks[streak[0]] != tracks[i]:
+            streak = []
+        streak.append(i)
+        if f - frames[streak[0]] + 1 >= hold:
+            for j in streak:
+                owner[j] = j
+            current, streak = i, []
+        else:
+            owner[i] = current
+    keep = owner >= 0
+    picked = rows.iloc[owner[keep]]
+    return pd.DataFrame(
+        {
+            "frame": frames[keep],
+            "track_id": picked.track_id.to_numpy(),
+            "role": picked.role.to_numpy(),
+            "x": xy[owner[keep], 0],
+            "y": xy[owner[keep], 1],
+        }
+    )
+
+
+def _owners(
+    clip: Clip, radius_m: float | None = None, min_hold_s: float | None = None
+) -> pd.DataFrame:
+    """Per-frame owner with the owner's position; pitch-kind filters applied.
+
+    Only a ball that is slow enough to be under control is owned, and the owner
+    changes only when another player has been nearest for ``min_hold_s`` (see
+    ``_sticky``), so a ball flickering between nearby players changes nothing.
+    """
+    spec = pitch_spec(clip.meta.pitch)
+    radius_m = spec.possession_radius_m if radius_m is None else radius_m
+    min_hold_s = spec.min_possession_s if min_hold_s is None else min_hold_s
+    if not (math.isfinite(radius_m) and radius_m > 0):
+        raise ValueError("possession radius must be positive")
+    if not (math.isfinite(min_hold_s) and min_hold_s >= 0):
+        raise ValueError("minimum possession time must not be negative")
     result = pd.DataFrame({"frame": np.arange(clip.meta.n_frames, dtype="int32")})
     df = _usable_rows(clip)
     balls = df.loc[df.role == "ball", ["frame", "x", "y"]].drop_duplicates("frame")
+    if math.isfinite(spec.max_controlled_ball_mps) and len(balls):
+        speed = _ball_speeds(balls, clip.meta.fps)
+        fast = speed.index[speed > spec.max_controlled_ball_mps]
+        balls = balls.loc[~balls.frame.isin(fast)]
     players = df.loc[df.role.isin(["home", "away"])]
     near = players.merge(balls, on="frame", suffixes=("", "_ball"))
     near["distance"] = np.hypot(near.x - near.x_ball, near.y - near.y_ball)
@@ -48,11 +152,24 @@ def possession(clip: Clip, radius_m: float = 2.5) -> pd.DataFrame:
         near.loc[near.distance <= radius_m]
         .sort_values(["distance", "track_id"])
         .drop_duplicates("frame")
-        .set_index("frame")
+        .sort_values("frame")
     )
+    owners = _sticky(owners, round(min_hold_s * clip.meta.fps), clip.meta.fps)
+    owners = owners.set_index("frame")
     result["owner_track_id"] = result.frame.map(owners.track_id).astype("Int32")
     result["owner_role"] = result.frame.map(owners.role).astype("string")
+    result["owner_x"] = result.frame.map(owners.x).astype(float)
+    result["owner_y"] = result.frame.map(owners.y).astype(float)
     return result
+
+
+def possession(
+    clip: Clip, radius_m: float | None = None, min_hold_s: float | None = None
+) -> pd.DataFrame:
+    """Per-frame owner; thresholds default to the clip's pitch kind."""
+    return _owners(clip, radius_m, min_hold_s)[
+        ["frame", "owner_track_id", "owner_role"]
+    ]
 
 
 def _share(owners: pd.DataFrame) -> dict[str, float]:
@@ -68,13 +185,24 @@ def possession_share(clip: Clip) -> dict[str, float]:
     return _share(possession(clip))
 
 
-def _pass_events(owners: pd.DataFrame) -> np.ndarray:
+def _pass_events(owners: pd.DataFrame, min_distance_m: float = 0.0) -> np.ndarray:
+    """A pass is a same-team change of owner across at least ``min_distance_m``.
+
+    The distance is from where the passer last had the ball to where the
+    receiver first has it, so two teammates side by side do not trade passes.
+    """
     events = np.zeros((len(owners), 2), dtype=np.int64)
-    known = owners.dropna()
-    previous_id, previous_role = known.owner_track_id.shift(), known.owner_role.shift()
-    changed = known.owner_track_id.ne(previous_id).fillna(False).to_numpy(
+    known = owners.dropna(subset=["owner_track_id", "owner_role"])
+    previous = known.shift()
+    changed = known.owner_track_id.ne(previous.owner_track_id).fillna(False).to_numpy(
         dtype=bool
-    ) & known.owner_role.eq(previous_role).fillna(False).to_numpy(dtype=bool)
+    ) & known.owner_role.eq(previous.owner_role).fillna(False).to_numpy(dtype=bool)
+    if min_distance_m > 0 and {"owner_x", "owner_y"} <= set(known.columns):
+        moved = np.hypot(
+            known.owner_x - previous.owner_x, known.owner_y - previous.owner_y
+        )
+        # Unknown positions keep the historical rule rather than hiding a pass.
+        changed &= ~(moved < min_distance_m).to_numpy(dtype=bool)
     for column, role in enumerate(("home", "away")):
         events[known.index, column] = changed & known.owner_role.eq(role).to_numpy(
             dtype=bool
@@ -82,14 +210,18 @@ def _pass_events(owners: pd.DataFrame) -> np.ndarray:
     return events
 
 
-def _passes(owners: pd.DataFrame) -> dict[str, int]:
-    totals = _pass_events(owners).sum(axis=0)
+def _min_pass_distance(clip: Clip) -> float:
+    return pitch_spec(clip.meta.pitch).min_pass_distance_m
+
+
+def _passes(owners: pd.DataFrame, min_distance_m: float = 0.0) -> dict[str, int]:
+    totals = _pass_events(owners, min_distance_m).sum(axis=0)
     return {role: int(totals[i]) for i, role in enumerate(("home", "away"))}
 
 
 def cumulative_team_stats(clip: Clip) -> tuple[np.ndarray, np.ndarray]:
     """Inclusive running possession shares and pass counts; columns home, away."""
-    owners = possession(clip)
+    owners = _owners(clip)
     counts = np.column_stack(
         [
             owners.owner_role.eq(role).fillna(False).to_numpy(dtype=bool)
@@ -100,11 +232,11 @@ def cumulative_team_stats(clip: Clip) -> tuple[np.ndarray, np.ndarray]:
     shares = np.divide(
         counts, total, out=np.zeros(counts.shape, dtype=float), where=total != 0
     )
-    return shares, _pass_events(owners).cumsum(axis=0)
+    return shares, _pass_events(owners, _min_pass_distance(clip)).cumsum(axis=0)
 
 
 def pass_count(clip: Clip) -> dict[str, int]:
-    return _passes(possession(clip))
+    return _passes(_owners(clip), _min_pass_distance(clip))
 
 
 def heatmap(clip: Clip, role: str, cell_m: float = 1.0) -> np.ndarray:
@@ -150,7 +282,7 @@ def team_hull(clip: Clip, frame: int, role: str) -> np.ndarray:
 
 
 def summary(clip: Clip) -> dict:
-    owners = possession(clip)
+    owners = _owners(clip)
     kinetics = track_kinematics(clip)
     observed = _usable_rows(clip).groupby("track_id").size()
     roles = clip.frames.drop_duplicates("track_id").set_index("track_id").role
@@ -197,7 +329,7 @@ def summary(clip: Clip) -> dict:
     }
     return {
         "possession_share": _share(owners),
-        "pass_count": _passes(owners),
+        "pass_count": _passes(owners, _min_pass_distance(clip)),
         "tracks": tracks,
         "teams": teams,
         "attack_directions": direction_info,
@@ -228,9 +360,16 @@ def attack_directions(clip: Clip) -> dict[str, int] | None:
 
 
 def smoothed_speed(
-    clip: Clip, window_s: float = 0.6, max_speed: float = 12.0
+    clip: Clip, window_s: float = 0.6, max_speed: float | None = None
 ) -> pd.DataFrame:
-    """Centred displacement speed, requiring every sample in the window."""
+    """Centred displacement speed, requiring every sample in the window.
+
+    A window that contains a single impossible step (an identity switch or a
+    projection glitch) is not measured: averaging would turn the jump into a
+    believable but false sprint.
+    """
+    if max_speed is None:
+        max_speed = max_player_speed(clip.meta)
     if (
         not math.isfinite(window_s)
         or window_s <= 0
@@ -250,8 +389,21 @@ def smoothed_speed(
         speeds = np.full(len(group), np.nan)
         if len(group) > 2 * k:
             count = np.concatenate(([0], np.cumsum(~eligible)))
-            valid = (frames[2 * k :] - frames[: -2 * k] == 2 * k) & (
-                count[2 * k + 1 :] - count[: -2 * k - 1] == 0
+            # Net displacement over a short span: jitter cancels out, while an
+            # identity switch (even one the tracker spread over a few frames)
+            # moves the point further than any player can run.
+            j = min(2 * k, max(1, round(JUMP_SPAN_S * clip.meta.fps)))
+            short = (
+                np.linalg.norm(xy[j:] - xy[:-j], axis=1) * clip.meta.fps / j > max_speed
+            )
+            # Any window sharing a step with a jump is unmeasured, not only
+            # windows that contain all of it.
+            tainted = np.convolve(short, np.ones(j))[: len(xy) - 1] > 0
+            jumps = np.concatenate(([0], np.cumsum(tainted)))
+            valid = (
+                (frames[2 * k :] - frames[: -2 * k] == 2 * k)
+                & (count[2 * k + 1 :] - count[: -2 * k - 1] == 0)
+                & (jumps[2 * k :] - jumps[: -2 * k] == 0)
             )
             values = (
                 np.linalg.norm(xy[2 * k :] - xy[: -2 * k], axis=1)
@@ -278,7 +430,7 @@ def sprints(
 ) -> pd.DataFrame:
     """Merge unknown gaps; only measured speeds count toward sprint duration."""
     if threshold_mps is None:
-        threshold_mps = SPRINT_THRESHOLD_MPS
+        threshold_mps = sprint_threshold(clip.meta)
     if (
         not math.isfinite(threshold_mps)
         or threshold_mps <= 0
@@ -326,8 +478,9 @@ def _keeper_excluded(points, sign, meta):
     order = np.argsort(depth)
     i, j = order[:2]
     if (
-        0 <= depth[i] + meta.pitch_length / 2 <= 16.5
-        and abs(points[i, 1]) <= 20.16
+        pitch_spec(meta.pitch).in_penalty_area(
+            float(depth[i] + meta.pitch_length / 2), float(points[i, 1])
+        )
         and depth[j] - depth[i] >= 3
     ):
         return np.delete(points, i, axis=0)

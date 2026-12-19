@@ -5,12 +5,15 @@ import numpy as np
 import pandas as pd
 from sklearn.cluster import KMeans
 from ..tracking import DEFAULT_TEAM_COLOURS
-from .calibration import grass_mask
+from .calibration import surface_mask
 from .video import VideoReader
 
 
 def track_colours(
-    tracks: pd.DataFrame, reader: VideoReader, samples_per_track: int = 12
+    tracks: pd.DataFrame,
+    reader: VideoReader,
+    samples_per_track: int = 12,
+    surface=None,
 ) -> pd.DataFrame:
     requests = {}
     for tid, g in tracks.groupby("track_id"):
@@ -35,7 +38,7 @@ def track_colours(
             crop = image[y1:y2, x1:x2]
             if crop.size == 0:
                 continue
-            keep = grass_mask(crop) == 0
+            keep = surface_mask(crop, surface) == 0
             if keep.sum() < 2:
                 continue
             lab = cv2.cvtColor(crop.astype(np.float32) / 255, cv2.COLOR_BGR2LAB)
@@ -58,6 +61,7 @@ def assign_roles(
     positions: pd.DataFrame,
     pitch_length: float = 105.0,
     pitch_width: float = 68.0,
+    referee_goal_m: float = 25.0,
 ) -> tuple[pd.DataFrame, dict]:
     defaults = {
         "home_colour": DEFAULT_TEAM_COLOURS["home"],
@@ -147,7 +151,7 @@ def assign_roles(
             continue
         if cls == "goalkeeper" or outlier[tid]:
             x = med.loc[tid, "x"]
-            if cls != "goalkeeper" and pitch_length / 2 - abs(x) > 25:
+            if cls != "goalkeeper" and pitch_length / 2 - abs(x) > referee_goal_m:
                 assigned[tid] = "referee"
             else:
                 # Same side as the team's mean formation, regardless of kit colour.

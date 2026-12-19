@@ -1,5 +1,7 @@
 # pitch-replay
 
+**English** · [Español](README.es.md)
+
 An interactive football replay from tracking data: moving dots on an
 anti-aliased pitch, possession and pass counts, trails, heatmaps, team shape,
 and speed and distance per track. The same renderer feeds the window and
@@ -89,6 +91,11 @@ and pauses at the last frame. Hollow faded rings show unobserved positions.
 
 ## How it fits together
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/stack-dark.png">
+  <img alt="Stack diagram: open tracking data flows through kloppy into a pandas Clip, then the Skia renderer, which feeds the pygame-ce window and FFmpeg MP4 export; the optional extract extra turns footage into frames.parquet with OpenCV, RF-DETR on PyTorch, supervision ByteTrack and scikit-learn" src="docs/images/stack.png">
+</picture>
+
 Importers and the synthetic demo produce a `Clip`: metadata plus a typed
 frames table. See [the tracking contract](docs/tracking-format.md) for the
 versioned JSON/Parquet schema, centre-origin metre coordinates, visibility
@@ -100,7 +107,8 @@ The HUD's possession share and pass counts are running totals through and
 including the displayed frame, precomputed so seeking works in either
 direction. Possession percentages count only frames with a known owner;
 no ownership data yet is shown as a dash. Same-team ownership changes count
-as passes, ignoring no-owner frames between them. `stats` / `stats.summary()`
+as passes, ignoring no-owner frames between them; futsal courts add stricter
+possession and pass filters ([details](docs/extract.md#futsal)). `stats` / `stats.summary()`
 keep reporting whole-clip totals. Heatmaps also cover the whole clip;
 selected-track speed and distance reflect the displayed frame. Team hulls
 and trails use observed samples in usable frames, with trails broken at gaps.
@@ -154,7 +162,8 @@ Speed labels show whole numbers with a smaller `km/h` unit, pale cyan below
 the sprint threshold and amber at or above it. The HUD identifies the label
 mode as `labels: speed (km/h)`. Speeds come from centred displacement over a 0.6-second
 window, requiring every intervening frame to be present, observed and usable.
-Window edges, gaps and speeds above 12 m/s are blank. Sprints merge above-threshold samples separated only by unknown (NaN)
+Window edges, gaps, speeds above 12 m/s (9 m/s on a futsal court) and windows
+containing a faster 0.2-second jump are blank. Sprints merge above-threshold samples separated only by unknown (NaN)
 speeds; any measured speed below 7 m/s splits a run. At least one second of
 measured above-threshold frames is required; unknown time does not count. Short bursts and sharp
 turns can be reduced by smoothing. Selected-track sprint counts cover the
@@ -186,6 +195,10 @@ uv run --no-editable --extra extract pitch-replay extract YOUR_CLIP.mp4 -o build
 uv run --no-editable pitch-replay view build/tracking
 uv run --no-editable --extra extract pitch-replay render build/tracking -o build/side.mp4 --side-by-side
 ```
+
+For futsal, add `--pitch futsal` (and `--pitch-size LENGTHxWIDTH` if the court
+is not 40×20) to `calibrate`; extraction, the replay and statistics then use
+futsal markings. See [the walkthrough](docs/extract.md#futsal).
 
 Bring your own footage; its rights are your responsibility. The far touchline
 is negative y, at the top of the rendered pitch; near is positive y. Calibration

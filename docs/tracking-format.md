@@ -9,6 +9,10 @@ and `away` (each with `name` and `colour` matching `^#[0-9A-Fa-f]{6}$`), `pitch_
 shot spans and old files without a reason display "camera away". Empty segments mean all frames
 are usable; frames inside an unusable segment are excluded from statistics.
 Frames outside listed segments remain usable. Default dimensions are 105 × 68.
+Optional `pitch` is `"football"` (default, also for files without it) or
+`"futsal"`. It selects the drawn markings, the goalkeeper exclusion area
+(16.5 m box, or the futsal 6 m arcs) and the sprint threshold (7 m/s, or
+5 m/s = 18 km/h for futsal). Extracted futsal clips are usually 40 × 20.
 Every segment must satisfy `0 <= start_frame <= end_frame < n_frames`.
 A zero-frame clip therefore has no segments and draws a normal empty pitch.
 The duration is n_frames / fps, including frames with no objects.
@@ -56,7 +60,8 @@ HUD possession and pass counts are running totals up to and including the
 current frame; `stats.summary()` reports whole-clip totals. Possession share
 uses frames with known ownership as its denominator, or shows a dash if
 there are none yet. A pass changes owner between tracks on the same team,
-ignoring no-owner frames between them. The renderer precomputes cumulative
+ignoring no-owner frames between them. Futsal clips (`"pitch": "futsal"`) use
+stricter ownership and pass rules, described in `docs/extract.md`. The renderer precomputes cumulative
 arrays and indexes them when rendering or seeking; heatmaps remain whole-clip.
 
 Import/export time windows use the shared `tracking.frame_range()` helper:

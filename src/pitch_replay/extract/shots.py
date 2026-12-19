@@ -1,10 +1,10 @@
-"""Histogram cuts and conservative grass-based wide-shot classification."""
+"""Histogram cuts and conservative surface-based wide-shot classification."""
 
 import cv2
 import numpy as np
 from ..tracking import Segment
 from .video import VideoReader
-from .calibration import grass_mask, camera_motion
+from .calibration import surface_mask, camera_motion
 
 
 def find_segments(
@@ -12,7 +12,9 @@ def find_segments(
     cut_threshold: float = 0.5,
     min_grass: float = 0.35,
     min_len_s: float = 1.0,
+    surface=None,
 ) -> list[Segment]:
+    """``surface`` is a learned HSV range; None means green grass."""
     boundaries, grass, previous = [0], [], None
     previous_image = previous_edges = None
     for f, image in reader:
@@ -40,7 +42,7 @@ def find_segments(
             structural = 1 - matched / max(1, count) if count else 0.0
             cut = colour_cut or structural > 0.65
             if not cut and structural > 0.35:
-                motion = camera_motion(previous_image, small)
+                motion = camera_motion(previous_image, small, surface=surface)
                 cut = motion is None
                 if motion is not None:
                     zoom = abs(np.linalg.det(motion[:2, :2]))
@@ -49,7 +51,7 @@ def find_segments(
                 boundaries.append(f)
         previous_image, previous_edges = small, edges
         previous = hist
-        grass.append(float(np.mean(grass_mask(small) > 0)))
+        grass.append(float(np.mean(surface_mask(small, surface) > 0)))
     boundaries.append(reader.info.n_frames)
     return [
         Segment(

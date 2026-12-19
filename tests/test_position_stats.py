@@ -280,7 +280,10 @@ def test_sprint_nan_gap_merges_but_measured_dip_splits():
         and result.end_frame.iloc[0] == 157
     )
     df = c.frames.copy()
-    df.loc[df.frame >= 75, "x"] -= 4
+    # The player stops for 0.24 s: a measured dip below the threshold. (A
+    # teleport would not do: windows with an impossible jump are unmeasured.)
+    stop = df.frame >= 75
+    df.loc[stop, "x"] = np.maximum(df.loc[stop, "x"] - 6 * 8 / 25, 75 * 8 / 25)
     assert len(stats.sprints(Clip(c.meta, df))) == 2
     # NaN time must not count toward the minimum measured duration.
     df.loc[(df.frame >= 25) & (df.frame <= 140), "observed"] = False
