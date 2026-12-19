@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#16181d">
+<meta name="description" content="Pizarra táctica de fútbol sala para explicar jugadas.">
+<title>Pizarra Fútbol Sala</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #16181d;
+    --bar: #22252c;
+    --btn: #313641;
+    --btn-active: #ffd23f;
+    --txt: #f4f5f7;
+    --muted: #a9afbb;
+    --danger: #e0444f;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--txt);
+    font: 600 15px/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding: max(6px, env(safe-area-inset-top)) 4px 4px;
+  }
+  #pitch { display: block; width: 100%; height: 100%; touch-action: none; }
+  #pitch .token { cursor: grab; }
+  #pitch.drawing { cursor: crosshair; }
+  #pitch.drawing .token { pointer-events: none; }
+
+  #hint {
+    position: absolute;
+    top: max(12px, calc(env(safe-area-inset-top) + 6px));
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: var(--btn-active);
+    color: #111;
+    font-size: 13px;
+    white-space: nowrap;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0,0,0,.35);
+  }
+
+  #bar {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 5px;
+    padding: 7px 6px calc(7px + env(safe-area-inset-bottom));
+    background: var(--bar);
+  }
+  #bar button {
+    min-height: 58px;
+    min-width: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--btn);
+    color: var(--txt);
+    font: inherit;
+    font-size: 11.5px;
+    line-height: 1.1;
+    text-align: center;
+    touch-action: manipulation;
+    cursor: pointer;
+  }
+  #bar button:active { filter: brightness(1.25); }
+  #bar button svg { width: 24px; height: 24px; flex: none; }
+  #bar button[aria-pressed="true"] { background: var(--btn-active); color: #111; }
+
+  dialog {
+    margin: auto;
+    width: min(92vw, 420px);
+    max-height: 86dvh;
+    padding: 18px;
+    border: 0;
+    border-radius: 16px;
+    background: #262a33;
+    color: var(--txt);
+    box-shadow: 0 10px 40px rgba(0,0,0,.6);
+  }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h2 { font-size: 19px; margin-bottom: 12px; }
+  dialog input {
+    width: 100%;
+    min-height: 50px;
+    padding: 0 14px;
+    border: 2px solid #4a5060;
+    border-radius: 10px;
+    background: #15171c;
+    color: var(--txt);
+    font: inherit;
+    font-size: 20px;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  dialog input:focus { outline: none; border-color: var(--btn-active); }
+  .row { display: flex; gap: 10px; margin-top: 12px; }
+  .row > * { flex: 1; }
+  .dbtn {
+    min-height: 50px;
+    min-width: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--btn);
+    color: var(--txt);
+    font: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .dbtn.primary { background: var(--btn-active); color: #111; }
+  .dbtn.danger { background: var(--danger); color: #fff; }
+  .err { margin-top: 8px; color: #ff8c94; font-size: 14px; }
+  .status { margin-top: 8px; color: var(--btn-active); font-size: 14px; min-height: 1.2em; }
+
+  #playList { list-style: none; margin-top: 16px; overflow-y: auto; max-height: 48dvh; }
+  #playList li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0;
+    border-top: 1px solid #3a3f4b;
+  }
+  #playList .info { flex: 1; min-width: 0; }
+  #playList .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #playList .date { color: var(--muted); font-size: 12.5px; font-weight: 500; margin-top: 2px; }
+  #playList .empty { color: var(--muted); font-weight: 500; border: 0; }
+  #playList .dbtn { min-height: 46px; padding: 0 12px; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <svg id="pitch" viewBox="-1.6 -1.8 23.2 43.6" preserveAspectRatio="xMidYMid meet"
+       role="img" aria-label="Campo de fútbol sala con los jugadores">
+    <defs>
+      <pattern id="wood" patternUnits="userSpaceOnUse" width="2.4" height="9">
+        <rect width="2.4" height="9" fill="#c98d52"/>
+        <rect x="0.6" width="0.6" height="9" fill="#c08346"/>
+        <rect x="1.2" width="0.6" height="9" fill="#ce9359"/>
+        <rect x="1.8" width="0.6" height="9" fill="#c4884c"/>
+        <g stroke="rgba(60,30,0,.18)" stroke-width="0.025">
+          <line x1="0" y1="0" x2="0" y2="9"/>
+          <line x1="0.6" y1="0" x2="0.6" y2="9"/>
+          <line x1="1.2" y1="0" x2="1.2" y2="9"/>
+          <line x1="1.8" y1="0" x2="1.8" y2="9"/>
+          <line x1="0" y1="2.1" x2="0.6" y2="2.1"/>
+          <line x1="0.6" y1="6.4" x2="1.2" y2="6.4"/>
+          <line x1="1.2" y1="3.7" x2="1.8" y2="3.7"/>
+          <line x1="1.8" y1="7.9" x2="2.4" y2="7.9"/>
+        </g>
+      </pattern>
+      <pattern id="net" patternUnits="userSpaceOnUse" width="0.3" height="0.3">
+        <path d="M0 0 L0.3 0.3 M0.3 0 L0 0.3" stroke="rgba(255,255,255,.45)" stroke-width="0.03"/>
+      </pattern>
+    </defs>
+
+    <!-- Pista: zona exterior, parqué y líneas -->
+    <g id="court">
+      <rect x="-1.6" y="-1.8" width="23.2" height="43.6" rx="0.4" fill="#2c6487"/>
+      <rect x="0" y="0" width="20" height="40" fill="url(#wood)"/>
+      <rect x="8.5" y="-1" width="3" height="1" fill="url(#net)" stroke="#fff" stroke-width="0.14"/>
+      <rect x="8.5" y="40" width="3" height="1" fill="url(#net)" stroke="#fff" stroke-width="0.14"/>
+      <g fill="none" stroke="#fff" stroke-width="0.1">
+        <rect x="0" y="0" width="20" height="40"/>
+        <line x1="0" y1="20" x2="20" y2="20"/>
+        <circle cx="10" cy="20" r="3"/>
+        <!-- Áreas de penalti: cuartos de círculo de 6 m desde cada poste + recta de 3 m -->
+        <path d="M2.5 0 A6 6 0 0 0 8.5 6 L11.5 6 A6 6 0 0 0 17.5 0"/>
+        <path d="M2.5 40 A6 6 0 0 1 8.5 34 L11.5 34 A6 6 0 0 1 17.5 40"/>
+        <!-- Arcos de córner de 0,25 m -->
+        <path d="M0.25 0 A0.25 0.25 0 0 1 0 0.25"/>
+        <path d="M19.75 0 A0.25 0.25 0 0 0 20 0.25"/>
+        <path d="M0 39.75 A0.25 0.25 0 0 1 0.25 40"/>
+        <path d="M20 39.75 A0.25 0.25 0 0 0 19.75 40"/>
+      </g>
+      <g fill="#fff">
+        <circle cx="10" cy="20" r="0.13"/>
+        <circle cx="10" cy="6" r="0.13"/>
+        <circle cx="10" cy="34" r="0.13"/>
+        <circle cx="10" cy="10" r="0.13"/>
+        <circle cx="10" cy="30" r="0.13"/>
+      </g>
+    </g>
+
+    <g id="strokes"></g>
+    <g id="liveStrokes"></g>
+    <g id="tokens"></g>
+  </svg>
+  <div id="hint" hidden>Modo dibujo · arrastra para trazar flechas</div>
+</div>
+
+<nav id="bar" aria-label="Controles de la pizarra">
+  <button id="btnRombo" type="button">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4" r="2.6"/><circle cx="4" cy="12" r="2.6"/><circle cx="20" cy="12" r="2.6"/><circle cx="12" cy="20" r="2.6"/></svg>
+    Rombo
+  </button>
+  <button id="btnCuadrado" type="button">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="18" r="2.6"/></svg>
+    Cuadrado
+  </button>
+  <button id="btnMode" type="button" aria-pressed="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></svg>
+    <span id="modeLabel">Dibujar</span>
+  </button>
+  <button id="btnUndo" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>
+    Deshacer
+  </button>
+  <button id="btnClear" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg>
+    Borrar trazos
+  </button>
+  <button id="btnPlays" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+    Jugadas
+  </button>
+</nav>
+
+<dialog id="numDlg" aria-labelledby="numTitle">
+  <form id="numForm" novalidate>
+    <h2 id="numTitle">Dorsal</h2>
+    <input id="numInput" type="number" inputmode="numeric" min="1" max="99" step="1" autocomplete="off" aria-label="Número del dorsal">
+    <p id="numErr" class="err" hidden>Escribe un número entero del 1 al 99.</p>
+    <div class="row">
+      <button id="numCancel" class="dbtn" type="button">Cancelar</button>
+      <button class="dbtn primary" type="submit">Aceptar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="playsDlg" aria-labelledby="playsTitle">
+  <h2 id="playsTitle">Jugadas</h2>
+  <form id="saveForm" novalidate>
+    <input id="playName" type="text" maxlength="40" placeholder="Nombre de la jugada" autocomplete="off" aria-label="Nombre de la jugada">
+    <div class="row">
+      <button id="playsClose" class="dbtn" type="button">Cerrar</button>
+      <button class="dbtn primary" type="submit">Guardar</button>
+    </div>
+    <p id="playsStatus" class="status" role="status"></p>
+  </form>
+  <ul id="playList"></ul>
+</dialog>
+
+<script>
+(() => {
+  'use strict';
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = 20, H = 40;
+  const STORE_KEY = 'pizarra-futsal:jugadas';
+  const LONG_PRESS_MS = 500;
+  const MOVE_THRESHOLD_PX = 8;
+
+  // Equipo A (abajo). El equipo B usa (x, 40 - y). Índice 0 = portero.
+  const FORMATIONS = {
+    rombo:    [[10, 38.5], [10, 32], [4, 27], [16, 27], [10, 22.5]],
+    cuadrado: [[10, 38.5], [6, 32], [14, 32], [6, 24.5], [14, 24.5]],
+  };
+  const COLORS = {
+    A: { field: '#1f5fd6', gk: '#0b2a66' },
+    B: { field: '#d7263d', gk: '#6a0d1c' },
+  };
+
+  const svg = document.getElementById('pitch');
+  const layerStrokes = document.getElementById('strokes');
+  const layerLive = document.getElementById('liveStrokes');
+  const layerTokens = document.getElementById('tokens');
+
+  const state = {
+    players: [],
+    ball: { id: 'ball', kind: 'ball', x: 10, y: 20, el: null },
+    strokes: [],          // cada trazo: [[x, y], ...]
+    mode: 'move',
+  };
+
+  const drags = new Map();       // pointerId -> arrastre de ficha
+  const liveStrokes = new Map(); // pointerId -> trazo en curso
+
+  // ---------- utilidades ----------
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const r3 = v => Math.round(v * 1000) / 1000;
+
+  function el(name, attrs = {}) {
+    const node = document.createElementNS(NS, name);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    return node;
+  }
+
+  function toField(e) {
+    return new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  }
+
+  // ---------- fichas ----------
+  function makePlayerToken(p) {
+    const g = el('g', { class: 'token', 'data-id': p.id, 'data-team': p.team });
+    g.appendChild(el('circle', { r: 1.3, fill: 'transparent' })); // zona táctil ≥ 44 px
+    g.appendChild(el('circle', {
+      r: 0.8, fill: p.gk ? COLORS[p.team].gk : COLORS[p.team].field,
+      stroke: '#fff', 'stroke-width': 0.13,
+    }));
+    const t = el('text', {
+      'text-anchor': 'middle', dy: '0.34em', fill: '#fff',
+      'font-size': 0.95, 'font-weight': 800,
+      'font-family': 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif',
+      'pointer-events': 'none',
+    });
+    g.appendChild(t);
+    p.el = g;
+    p.textEl = t;
+    return g;
+  }
+
+  function makeBallToken(b) {
+    const g = el('g', { class: 'token', 'data-id': b.id });
+    g.appendChild(el('circle', { r: 1.1, fill: 'transparent' }));
+    g.appendChild(el('circle', { r: 0.42, fill: '#fff', stroke: '#111', 'stroke-width': 0.07 }));
+    g.appendChild(el('path', {
+      d: 'M0 -0.16 L0.152 -0.049 L0.094 0.129 L-0.094 0.129 L-0.152 -0.049 Z',
+      fill: '#111', 'pointer-events': 'none',
+    }));
+    b.el = g;
+    return g;
+  }
+
+  function setPos(obj, x, y) {
+    obj.x = clamp(x, 0, W);
+    obj.y = clamp(y, 0, H);
+    obj.el.setAttribute('transform', `translate(${r3(obj.x)} ${r3(obj.y)})`);
+  }
+
+  function setNum(p, n) {
+    p.num = n;
+    p.textEl.textContent = String(n);
+    p.el.setAttribute('aria-label', `Equipo ${p.team}, dorsal ${n}`);
+  }
+
+  function findObj(id) {
+    return id === 'ball' ? state.ball : state.players.find(p => p.id === id);
+  }
+
+  function buildTokens() {
+    for (const team of ['A', 'B']) {
+      for (let i = 0; i < 5; i++) {
+        const p = { id: team + (i + 1), kind: 'player', team, gk: i === 0, index: i, num: i + 1, x: 0, y: 0 };
+        state.players.push(p);
+        layerTokens.appendChild(makePlayerToken(p));
+        setNum(p, p.num);
+      }
+    }
+    layerTokens.appendChild(makeBallToken(state.ball));
+  }
+
+  function cancelInteractions() {
+    for (const d of drags.values()) clearTimeout(d.timer);
+    drags.clear();
+    liveStrokes.clear();
+    layerLive.replaceChildren();
+  }
+
+  function applyFormation(name) {
+    cancelInteractions();
+    const f = FORMATIONS[name];
+    for (const p of state.players) {
+      const [x, y] = f[p.index];
+      setPos(p, x, p.team === 'A' ? y : H - y);
+    }
+    setPos(state.ball, 10, 20);
+    layerTokens.appendChild(state.ball.el);
+  }
+
+  // ---------- arrastre ----------
+  layerTokens.addEventListener('pointerdown', e => {
+    if (state.mode !== 'move') return;
+    const g = e.target.closest('.token');
+    if (!g) return;
+    const obj = findObj(g.dataset.id);
+    if (!obj || [...drags.values()].some(d => d.obj === obj)) return;
+    e.preventDefault();
+    layerTokens.appendChild(g); // la ficha que se arrastra queda encima
+    g.setPointerCapture(e.pointerId);
+    const pt = toField(e);
+    const d = {
+      obj, g, pointerId: e.pointerId,
+      dx: obj.x - pt.x, dy: obj.y - pt.y,
+      sx: e.clientX, sy: e.clientY,
+      moved: false, timer: null,
+    };
+    if (obj.kind === 'player') {
+      d.timer = setTimeout(() => {
+        if (d.moved || drags.get(d.pointerId) !== d) return;
+        drags.delete(d.pointerId);
+        try { g.releasePointerCapture(d.pointerId); } catch (_) { /* ya liberado */ }
+        openNumberDialog(obj);
+      }, LONG_PRESS_MS);
+    }
+    drags.set(e.pointerId, d);
+  });
+
+  layerTokens.addEventListener('pointermove', e => {
+    const d = drags.get(e.pointerId);
+    if (!d) return;
+    if (!d.moved) {
+      if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < MOVE_THRESHOLD_PX) return;
+      d.moved = true;
+      clearTimeout(d.timer);
+    }
+    const pt = toField(e);
+    setPos(d.obj, pt.x + d.dx, pt.y + d.dy);
+  });
+
+  function endDrag(e) {
+    const d = drags.get(e.pointerId);
+    if (!d) return;
+    clearTimeout(d.timer);
+    drags.delete(e.pointerId);
+  }
+  layerTokens.addEventListener('pointerup', endDrag);
+  layerTokens.addEventListener('pointercancel', endDrag);
+  layerTokens.addEventListener('lostpointercapture', endDrag);
+
+  // ---------- dibujo ----------
+  function strokeShape(pts) {
+    const g = el('g', { class: 'stroke', 'pointer-events': 'none' });
+    const n = pts.length;
+    if (n < 2) return g;
+    let total = 0;
+    for (let i = 1; i < n; i++) total += dist(pts[i], pts[i - 1]);
+    const P = pts[n - 1];
+    // Punto de referencia ~1 m antes del final para orientar la punta.
+    let acc = 0, k = n - 1;
+    while (k > 0 && acc < 1) { acc += dist(pts[k], pts[k - 1]); k--; }
+    const Q = pts[k];
+    let ux = P[0] - Q[0], uy = P[1] - Q[1];
+    const L = Math.hypot(ux, uy) || 1;
+    ux /= L; uy /= L;
+    const HL = Math.min(0.9, total * 0.7), HW = HL * 0.6;
+    const bx = P[0] - ux * HL, by = P[1] - uy * HL;
+    const body = pts.slice(0, k + 1).concat([[bx, by]]);
+    g.appendChild(el('path', {
+      d: 'M' + body.map(p => `${r3(p[0])} ${r3(p[1])}`).join(' L'),
+      fill: 'none', stroke: '#ffd23f', 'stroke-width': 0.25,
+      'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+    }));
+    const nx = -uy, ny = ux;
+    g.appendChild(el('polygon', {
+      points: [
+        [P[0], P[1]],
+        [bx + nx * HW, by + ny * HW],
+        [bx - nx * HW, by - ny * HW],
+      ].map(p => `${r3(p[0])},${r3(p[1])}`).join(' '),
+      fill: '#ffd23f', stroke: '#ffd23f', 'stroke-width': 0.06, 'stroke-linejoin': 'round',
+    }));
+    return g;
+  }
+
+  function renderStrokes() {
+    layerStrokes.replaceChildren(...state.strokes.map(strokeShape));
+  }
+
+  function fieldPoint(e) {
+    const pt = toField(e);
+    return [r3(clamp(pt.x, 0, W)), r3(clamp(pt.y, 0, H))];
+  }
+
+  svg.addEventListener('pointerdown', e => {
+    if (state.mode !== 'draw') return;
+    e.preventDefault();
+    svg.setPointerCapture(e.pointerId);
+    const s = { pts: [fieldPoint(e)], el: el('g') };
+    layerLive.appendChild(s.el);
+    liveStrokes.set(e.pointerId, s);
+  });
+
+  svg.addEventListener('pointermove', e => {
+    const s = liveStrokes.get(e.pointerId);
+    if (!s) return;
+    const p = fieldPoint(e);
+    if (dist(p, s.pts[s.pts.length - 1]) < 0.15) return;
+    s.pts.push(p);
+    const shape = strokeShape(s.pts);
+    s.el.replaceWith(shape);
+    s.el = shape;
+  });
+
+  function endStroke(e) {
+    const s = liveStrokes.get(e.pointerId);
+    if (!s) return;
+    liveStrokes.delete(e.pointerId);
+    s.el.remove();
+    let total = 0;
+    for (let i = 1; i < s.pts.length; i++) total += dist(s.pts[i], s.pts[i - 1]);
+    if (total >= 0.5) {
+      state.strokes.push(s.pts);
+      renderStrokes();
+    }
+  }
+  svg.addEventListener('pointerup', endStroke);
+  svg.addEventListener('pointercancel', endStroke);
+
+  svg.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('contextmenu', e => {
+    if (!e.target.closest('input')) e.preventDefault();
+  });
+
+  // ---------- barra ----------
+  const btnMode = document.getElementById('btnMode');
+  const modeLabel = document.getElementById('modeLabel');
+  const hint = document.getElementById('hint');
+
+  function setMode(mode) {
+    cancelInteractions();
+    state.mode = mode;
+    const drawing = mode === 'draw';
+    btnMode.setAttribute('aria-pressed', String(drawing));
+    modeLabel.textContent = drawing ? 'Dibujando' : 'Dibujar';
+    svg.classList.toggle('drawing', drawing);
+    hint.hidden = !drawing;
+  }
+
+  document.getElementById('btnRombo').addEventListener('click', () => applyFormation('rombo'));
+  document.getElementById('btnCuadrado').addEventListener('click', () => applyFormation('cuadrado'));
+  btnMode.addEventListener('click', () => setMode(state.mode === 'draw' ? 'move' : 'draw'));
+  document.getElementById('btnUndo').addEventListener('click', () => {
+    state.strokes.pop();
+    renderStrokes();
+  });
+  document.getElementById('btnClear').addEventListener('click', () => {
+    state.strokes = [];
+    renderStrokes();
+  });
+
+  // ---------- dorsal ----------
+  const numDlg = document.getElementById('numDlg');
+  const numForm = document.getElementById('numForm');
+  const numInput = document.getElementById('numInput');
+  const numErr = document.getElementById('numErr');
+  let numTarget = null;
+
+  function openNumberDialog(p) {
+    numTarget = p;
+    numInput.value = p.num;
+    numErr.hidden = true;
+    numDlg.showModal();
+    numInput.focus();
+    numInput.select();
+  }
+
+  numForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const raw = numInput.value.trim();
+    const v = Number(raw);
+    if (!/^\d{1,2}$/.test(raw) || v < 1 || v > 99) {
+      numErr.hidden = false;
+      return;
+    }
+    if (numTarget) setNum(numTarget, v);
+    numDlg.close();
+  });
+  document.getElementById('numCancel').addEventListener('click', () => numDlg.close());
+  numDlg.addEventListener('close', () => { numTarget = null; });
+
+  // ---------- jugadas ----------
+  const playsDlg = document.getElementById('playsDlg');
+  const saveForm = document.getElementById('saveForm');
+  const playName = document.getElementById('playName');
+  const playList = document.getElementById('playList');
+  const playsStatus = document.getElementById('playsStatus');
+
+  function readPlays() {
+    try {
+      const list = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writePlays(list) {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(list));
+      return true;
+    } catch (_) {
+      playsStatus.textContent = 'No se pudo guardar: el almacenamiento está lleno o bloqueado.';
+      return false;
+    }
+  }
+
+  function snapshot(name) {
+    return {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name,
+      date: new Date().toISOString(),
+      players: state.players.map(p => ({ id: p.id, x: p.x, y: p.y, num: p.num })),
+      ball: { x: state.ball.x, y: state.ball.y },
+      strokes: state.strokes.map(s => s.map(pt => [pt[0], pt[1]])),
+    };
+  }
+
+  function applySnapshot(play) {
+    cancelInteractions();
+    for (const saved of play.players || []) {
+      const p = state.players.find(q => q.id === saved.id);
+      if (!p) continue;
+      setPos(p, Number(saved.x), Number(saved.y));
+      const n = Number(saved.num);
+      if (Number.isInteger(n) && n >= 1 && n <= 99) setNum(p, n);
+    }
+    if (play.ball) setPos(state.ball, Number(play.ball.x), Number(play.ball.y));
+    state.strokes = Array.isArray(play.strokes)
+      ? play.strokes.filter(s => Array.isArray(s) && s.length >= 2).map(s => s.map(pt => [Number(pt[0]), Number(pt[1])]))
+      : [];
+    renderStrokes();
+  }
+
+  const dateFmt = new Intl.DateTimeFormat('es-ES', { dateStyle: 'short', timeStyle: 'short' });
+
+  function renderPlayList() {
+    const plays = readPlays();
+    playList.replaceChildren();
+    if (!plays.length) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = 'Todavía no hay jugadas guardadas.';
+      playList.appendChild(li);
+      return;
+    }
+    for (const play of plays.slice().reverse()) {
+      const li = document.createElement('li');
+      li.dataset.id = play.id;
+      const info = document.createElement('div');
+      info.className = 'info';
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = play.name;
+      const date = document.createElement('div');
+      date.className = 'date';
+      const d = new Date(play.date);
+      date.textContent = isNaN(d) ? '' : dateFmt.format(d);
+      info.append(name, date);
+      const load = document.createElement('button');
+      load.type = 'button';
+      load.className = 'dbtn primary';
+      load.dataset.action = 'load';
+      load.textContent = 'Cargar';
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'dbtn';
+      del.dataset.action = 'delete';
+      del.textContent = 'Borrar';
+      li.append(info, load, del);
+      playList.appendChild(li);
+    }
+  }
+
+  document.getElementById('btnPlays').addEventListener('click', () => {
+    playName.value = '';
+    playsStatus.textContent = '';
+    renderPlayList();
+    playsDlg.showModal();
+  });
+  document.getElementById('playsClose').addEventListener('click', () => playsDlg.close());
+
+  saveForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const plays = readPlays();
+    const name = playName.value.trim() || `Jugada ${plays.length + 1}`;
+    plays.push(snapshot(name));
+    if (writePlays(plays)) {
+      playName.value = '';
+      playsStatus.textContent = `Guardada: «${name}»`;
+      renderPlayList();
+    }
+  });
+
+  playList.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const id = btn.closest('li').dataset.id;
+    const plays = readPlays();
+    const play = plays.find(p => p.id === id);
+    if (!play) { renderPlayList(); return; }
+    if (btn.dataset.action === 'load') {
+      applySnapshot(play);
+      playsDlg.close();
+    } else if (btn.dataset.action === 'delete') {
+      // Dos toques para borrar, sin diálogos del navegador.
+      if (btn.dataset.confirm !== '1') {
+        btn.dataset.confirm = '1';
+        btn.textContent = '¿Seguro?';
+        btn.classList.add('danger');
+        setTimeout(() => {
+          if (btn.isConnected) {
+            btn.dataset.confirm = '';
+            btn.textContent = 'Borrar';
+            btn.classList.remove('danger');
+          }
+        }, 3000);
+        return;
+      }
+      if (writePlays(plays.filter(p => p.id !== id))) {
+        playsStatus.textContent = `Borrada: «${play.name}»`;
+        renderPlayList();
+      }
+    }
+  });
+
+  // ---------- inicio ----------
+  buildTokens();
+  applyFormation('rombo');
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => { /* sin SW la app sigue funcionando online */ });
+    });
+  }
+})();
+</script>
+</body>
+</html>
