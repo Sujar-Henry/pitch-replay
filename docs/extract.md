@@ -169,8 +169,19 @@ side as keepers. The heaviest remaining kit that differs from both teams by
 officials to stand out from both teams, while coaches and bench staff need not.
 Every other kit (coaches, delegates, bench) is unknown and adds no statistics.
 Detector classes override colour. Home labels the lower mean x in the first
-usable second, not a known club. Colour is per track, so a track whose identity
-switches between two people gets one role for both.
+usable second, not a known club.
+
+The tracker can hand one ID to another person when their boxes meet. Each
+image track is sampled at least every 10 frames, and it splits where its
+samples form two runs, each with at least four samples, medians at least ΔE 20
+apart and at least 80% of each run nearer its own median; each part is checked
+again. The split only counts if the box touched another person's box between
+the samples either side of it (height overlap of at least half the shorter box,
+gap under half the narrower width, 10 frames of slack): a lone player who walks
+behind a railing or net changes colour too, but has nobody to swap with. Each
+part then gets its own colour, role and stitching. `report.json` counts the
+splits as `identity_switches`. A swap between two people in the same kit is
+not seen.
 
 Tracks are dropped if their median lies more than 0.5 m outside either pair of
 pitch lines, or if most observations are outside the pitch. Whole-track rejection uses all finite projections; a 2 m per-row margin is

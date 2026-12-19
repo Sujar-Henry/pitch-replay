@@ -1,7 +1,12 @@
 import cv2
 import numpy as np
 import pandas as pd
-from pitch_replay.extract.teams import assign_roles, track_colours
+from pitch_replay.extract.teams import (
+    assign_roles,
+    identity_switches,
+    split_parts,
+    track_colours,
+)
 from pitch_replay.extract.video import VideoReader
 from pitch_replay.synthetic import synthetic_clip
 from synthetic_broadcast import make_broadcast
@@ -235,3 +240,60 @@ def test_track_colours_keep_white_kit_on_a_learned_floor(tmp_path):
     with VideoReader(path) as reader:
         c = track_colours(boxes, reader, surface=surface)
     assert c.L.iloc[0] > 80
+
+
+def _samples(track, colours, step=10, start=0):
+    return pd.DataFrame(
+        [(track, start + i * step, *c) for i, c in enumerate(colours)],
+        columns=["track_id", "frame", "L", "a", "b"],
+    )
+
+
+def test_identity_switch_found_where_the_kit_changes():
+    red, blue = lab(RED), lab(BLUE)
+    noise = np.random.default_rng(0).normal(0, 2, (30, 3))
+    s = _samples(7, [*(red + noise[:18]), *(blue + noise[18:])])
+    switches = identity_switches(s)
+    assert switches.track_id.tolist() == [7]
+    assert switches.frame.tolist() == [175]  # between samples at 170 and 180
+
+
+def _walk(track, x, frames):
+    return pd.DataFrame(
+        [(f, track, x, 400, x + 40, 520) for f in frames],
+        columns=["frame", "track_id", "x1", "y1", "x2", "y2"],
+    )
+
+
+def test_identity_switch_needs_someone_to_swap_with():
+    red, blue = lab(RED), lab(BLUE)
+    noise = np.random.default_rng(0).normal(0, 2, (30, 3))
+    s = _samples(7, [*(red + noise[:18]), *(blue + noise[18:])])
+    frames = range(0, 300)
+    # Alone, e.g. walking behind a railing: the colour change is not a swap.
+    alone = pd.concat([_walk(7, 100, frames), _walk(8, 600, frames)])
+    assert identity_switches(s, boxes=alone).empty
+    # Another player beside track 7 at frame 176, between the samples either side.
+    met = pd.concat([alone, _walk(9, 130, [176])])
+    assert identity_switches(s, boxes=met).frame.tolist() == [175]
+    # The same meeting long before the change does not count.
+    early = pd.concat([alone, _walk(9, 130, [60])])
+    assert identity_switches(s, boxes=early).empty
+
+
+def test_no_switch_for_lighting_drift_flicker_or_short_runs():
+    drift = _samples(1, [(30 + i, 0, -15) for i in range(30)])
+    flicker = _samples(
+        2, [lab(WHITE) if i % 7 else lab(BLUE) for i in range(30)]
+    )  # occlusions
+    short = _samples(3, [*[lab(RED)] * 12, *[lab(BLUE)] * 3])
+    assert identity_switches(pd.concat([drift, flicker, short])).empty
+
+
+def test_two_switches_and_part_numbers():
+    white, blue, red = lab(WHITE), lab(BLUE), lab(RED)
+    s = _samples(4, [*[white] * 6, *[blue] * 6, *[red] * 6])
+    switches = identity_switches(s)
+    assert switches.frame.tolist() == [55, 115]
+    rows = pd.DataFrame({"track_id": [4, 4, 4, 4, 9], "frame": [0, 55, 114, 170, 60]})
+    assert split_parts(rows, switches).tolist() == [0, 1, 1, 2, 0]

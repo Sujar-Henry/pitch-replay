@@ -25,7 +25,13 @@ from .calibration import (
     Keyframe,
 )
 from .homography import CalibrationError, project, visible_polygon
-from .teams import track_colours, assign_roles
+from .teams import (
+    assign_roles,
+    colour_samples,
+    identity_switches,
+    median_colours,
+    split_parts,
+)
 from .cleanup import stitch_tracks, clean_tracks
 from .ball import select_ball
 
@@ -373,19 +379,34 @@ def run_extract(
         def sample_colours():
             if colour_path.exists():
                 return pd.read_parquet(colour_path)
-            sampled = track_colours(tracks, reader, **surface_kw)
+            sampled = colour_samples(tracks, reader, **surface_kw)
             _atomic_parquet(sampled, colour_path)
             return sampled
 
-        sampled = stage("torso colours", sample_colours)
+        samples = stage("torso colours", sample_colours)
+        # The tracker can hand one ID to another person when boxes meet;
+        # a lasting change of kit next to someone else splits the image track there, so each part
+        # gets its own colour, role and stitching.
+        switches = stage(
+            "identity switches", lambda: identity_switches(samples, boxes=tracks)
+        )
+        samples = samples.assign(part=split_parts(samples, switches))
+        if not pos.empty:
+            pos["part"] = split_parts(pos, switches, "original_track_id")
+            keys = list(zip(pos.track_id, pos.part))
+            ids = {key: i + 1 for i, key in enumerate(dict.fromkeys(keys))}
+            pos["track_id"] = [ids[key] for key in keys]
+        else:
+            pos["part"] = pd.Series(dtype="int64")
+        sampled = median_colours(samples, ["track_id", "part"])
 
         def teams():
             # Colour samples use original image-track IDs, then map to trusted runs.
-            links = pos[["track_id", "original_track_id"]].drop_duplicates()
+            links = pos[["track_id", "original_track_id", "part"]].drop_duplicates()
             colour = links.merge(
                 sampled,
-                left_on="original_track_id",
-                right_on="track_id",
+                left_on=["original_track_id", "part"],
+                right_on=["track_id", "part"],
                 suffixes=("", "_image"),
             )
             return assign_roles(
@@ -504,6 +525,7 @@ def run_extract(
                 clip.frames.loc[clip.frames.role.ne("ball"), "track_id"].nunique()
             ),
             "ball_frames": len(ball),
+            "identity_switches": len(switches),
             "unknown_error_frames": sum(
                 m.usable and not np.isfinite(m.error_m) for m in mappings
             ),

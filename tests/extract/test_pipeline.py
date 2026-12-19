@@ -243,7 +243,7 @@ def test_sampling_cache_reused(setup, monkeypatch):
     def fail(*a, **kw):
         raise AssertionError("cached torso colours sampled again")
 
-    monkeypatch.setattr("pitch_replay.extract.pipeline.track_colours", fail)
+    monkeypatch.setattr("pitch_replay.extract.pipeline.colour_samples", fail)
     run_extract(p, out, cfg)
 
 
@@ -309,8 +309,10 @@ def test_whole_track_bounds_use_uncensored_projection(setup, monkeypatch):
     )
     monkeypatch.setattr("pitch_replay.extract.pipeline.track_people", lambda *a: tracks)
     monkeypatch.setattr(
-        "pitch_replay.extract.pipeline.track_colours",
-        lambda *a: pd.DataFrame([(99, 20, 2, 2)], columns=["track_id", "L", "a", "b"]),
+        "pitch_replay.extract.pipeline.colour_samples",
+        lambda *a: pd.DataFrame(
+            [(99, 0, 20, 2, 2)], columns=["track_id", "frame", "L", "a", "b"]
+        ),
     )
 
     class Mapper:

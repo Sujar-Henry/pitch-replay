@@ -9,6 +9,16 @@ from .calibration import surface_mask
 from .video import VideoReader
 
 NEUTRAL_MAX_SATURATION = 40
+# Identity switches: one colour sample at least every SAMPLE_EVERY_FRAMES; a
+# track splits where its samples form two runs of SWITCH_MIN_SAMPLES or more,
+# SWITCH_PURITY of each nearer its own median, medians SWITCH_DELTA_E apart.
+SAMPLE_EVERY_FRAMES = 10
+SWITCH_MIN_SAMPLES = 4
+SWITCH_PURITY = 0.8
+SWITCH_DELTA_E = 20.0
+CONTACT_GAP = 0.5
+CONTACT_OVERLAP = 0.5
+CONTACT_PAD_FRAMES = 10
 # Colour groups: up to MAX_KITS clusters, merged while closer than
 # KIT_MERGE_DELTA_E (lighting splits one kit into shades). The two heaviest
 # groups, by observed frames, are the teams when far enough apart and the
@@ -23,20 +33,26 @@ MIN_SECOND_TEAM_SHARE = 0.25
 MIN_REFEREE_CONTRAST = 25.0
 
 
-def track_colours(
+def colour_samples(
     tracks: pd.DataFrame,
     reader: VideoReader,
     samples_per_track: int = 12,
     surface=None,
+    every_frames: int = SAMPLE_EVERY_FRAMES,
 ) -> pd.DataFrame:
+    """Median torso CIELAB of each sampled box: one row per (track, frame).
+
+    Each track is sampled at least ``samples_per_track`` times and at least
+    once every ``every_frames`` frames, so a change of person inside a long
+    track leaves several samples on each side.
+    """
     requests = {}
     for tid, g in tracks.groupby("track_id"):
-        for i in np.unique(
-            np.linspace(0, len(g) - 1, min(samples_per_track, len(g))).astype(int)
-        ):
+        count = min(len(g), max(samples_per_track, -(-len(g) // every_frames)))
+        for i in np.unique(np.linspace(0, len(g) - 1, count).astype(int)):
             row = g.iloc[i]
             requests.setdefault(int(row.frame), []).append((int(tid), row))
-    samples = {int(t): [] for t in tracks.track_id.unique()}
+    samples = []
     for f, image in reader:
         rows = requests.get(f)
         if rows is None:
@@ -62,11 +78,135 @@ def track_colours(
             if keep.sum() < 2:
                 continue
             lab = cv2.cvtColor(crop.astype(np.float32) / 255, cv2.COLOR_BGR2LAB)
-            samples[tid].append(np.median(lab[keep], axis=0))
-    return pd.DataFrame(
-        [(t, *np.median(s, axis=0)) for t, s in samples.items() if s],
-        columns=["track_id", "L", "a", "b"],
+            samples.append((tid, f, *np.median(lab[keep], axis=0)))
+    return pd.DataFrame(samples, columns=["track_id", "frame", "L", "a", "b"])
+
+
+def track_colours(
+    tracks: pd.DataFrame,
+    reader: VideoReader,
+    samples_per_track: int = 12,
+    surface=None,
+) -> pd.DataFrame:
+    """Median torso CIELAB per track."""
+    samples = colour_samples(tracks, reader, samples_per_track, surface)
+    return median_colours(samples, ["track_id"])
+
+
+def median_colours(samples: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
+    if samples.empty:
+        return pd.DataFrame(columns=[*keys, "L", "a", "b"])
+    return samples.groupby(keys, as_index=False)[["L", "a", "b"]].median()
+
+
+def identity_switches(
+    samples: pd.DataFrame,
+    min_samples: int = SWITCH_MIN_SAMPLES,
+    delta_e: float = SWITCH_DELTA_E,
+    boxes: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Frames where a track's kit changes for good: the tracker swapped people.
+
+    A track splits where its colour samples fall into two runs, each nearer its
+    own median than the other's (at least ``SWITCH_PURITY`` of samples), with
+    medians at least ``delta_e`` apart and ``min_samples`` samples per side.
+    Gradual lighting drift does not form two such runs. Each part is checked
+    again, so a track can switch more than once.
+
+    With image-track ``boxes`` (frame, track_id, x1, y1, x2, y2), a change only
+    counts if the box touched another person's box between the samples either
+    side of it: the tracker swaps people when they meet. A lone player who walks
+    behind a railing or net also changes colour, but nobody is there to swap with.
+    """
+    contact = _contacts(boxes) if boxes is not None else None
+    rows = []
+    for tid, g in samples.sort_values("frame").groupby("track_id"):
+        frames = g.frame.to_numpy()
+        lab = g[["L", "a", "b"]].to_numpy(dtype=float)
+        for frame, before, after in _change_points(frames, lab, min_samples, delta_e):
+            if contact is not None and not _touched(contact, int(tid), before, after):
+                continue
+            rows.append((int(tid), int(frame)))
+    return pd.DataFrame(rows, columns=["track_id", "frame"])
+
+
+def _contacts(boxes: pd.DataFrame) -> dict:
+    """Frames where each track's box touches another box: track -> sorted frames.
+
+    Two boxes touch when they overlap in height by at least half the shorter
+    box and the gap between them is under half the narrower width.
+    """
+    touched: dict[int, list[int]] = {}
+    for f, g in boxes.groupby("frame"):
+        if len(g) < 2:
+            continue
+        x1, y1, x2, y2 = (g[c].to_numpy(dtype=float) for c in ("x1", "y1", "x2", "y2"))
+        w, h = x2 - x1, y2 - y1
+        gap = np.maximum(x1[:, None], x1[None, :]) - np.minimum(
+            x2[:, None], x2[None, :]
+        )
+        overlap = np.minimum(y2[:, None], y2[None, :]) - np.maximum(
+            y1[:, None], y1[None, :]
+        )
+        near = (gap < CONTACT_GAP * np.minimum(w[:, None], w[None, :])) & (
+            overlap >= CONTACT_OVERLAP * np.minimum(h[:, None], h[None, :])
+        )
+        np.fill_diagonal(near, False)
+        for tid in g.track_id.to_numpy()[near.any(axis=1)]:
+            touched.setdefault(int(tid), []).append(int(f))
+    return {tid: np.asarray(frames) for tid, frames in touched.items()}
+
+
+def _touched(contact: dict, tid: int, before: int, after: int) -> bool:
+    frames = contact.get(tid)
+    if frames is None:
+        return False
+    i = np.searchsorted(frames, before - CONTACT_PAD_FRAMES)
+    return i < len(frames) and frames[i] <= after + CONTACT_PAD_FRAMES
+
+
+def _change_points(frames, lab, min_samples, delta_e):
+    best = None
+    for k in range(min_samples, len(lab) - min_samples + 1):
+        left, right = np.median(lab[:k], axis=0), np.median(lab[k:], axis=0)
+        gap = float(np.linalg.norm(left - right))
+        if gap < delta_e:
+            continue
+        own_left = np.linalg.norm(lab[:k] - left, axis=1) < np.linalg.norm(
+            lab[:k] - right, axis=1
+        )
+        own_right = np.linalg.norm(lab[k:] - right, axis=1) < np.linalg.norm(
+            lab[k:] - left, axis=1
+        )
+        if min(own_left.mean(), own_right.mean()) < SWITCH_PURITY:
+            continue
+        score = (int(own_left.sum() + own_right.sum()), gap)
+        if best is None or score > best[0]:
+            best = (score, k)
+    if best is None:
+        return []
+    k = best[1]
+    before, after = int(frames[k - 1]), int(frames[k])
+    return (
+        _change_points(frames[:k], lab[:k], min_samples, delta_e)
+        + [((before + after + 1) // 2, before, after)]
+        + _change_points(frames[k:], lab[k:], min_samples, delta_e)
     )
+
+
+def split_parts(
+    rows: pd.DataFrame, switches: pd.DataFrame, id_column: str = "track_id"
+) -> np.ndarray:
+    """Part number of each row: how many of its track's switches precede it."""
+    part = np.zeros(len(rows), dtype=np.int64)
+    if switches.empty or rows.empty:
+        return part
+    ids = rows[id_column].to_numpy()
+    frames = rows.frame.to_numpy()
+    for tid, g in switches.groupby("track_id"):
+        mask = ids == tid
+        part[mask] = np.searchsorted(np.sort(g.frame.to_numpy()), frames[mask], "right")
+    return part
 
 
 def _hex(lab):
