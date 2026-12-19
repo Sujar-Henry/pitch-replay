@@ -1,11 +1,13 @@
 // Service worker: cache-first de todos los archivos de la app.
-const CACHE = 'pizarra-v2';
+const CACHE = 'pizarra-v3';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
+  './fonts/BigShouldersDisplay-ExtraBold.woff2',
+  './fonts/BigShouldersText-Bold.woff2',
 ];
 
 self.addEventListener('install', event => {

@@ -3,21 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#16181d">
+<meta name="theme-color" content="#e6e8eb">
 <meta name="description" content="Pizarra táctica de fútbol sala para explicar jugadas.">
 <title>Pizarra Fútbol Sala</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preload" href="fonts/BigShouldersDisplay-ExtraBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/BigShouldersText-Bold.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  /* Big Shoulders · SIL Open Font License 1.1 (fonts/OFL.txt) */
+  @font-face {
+    font-family: "Big Shoulders Display";
+    src: url("fonts/BigShouldersDisplay-ExtraBold.woff2") format("woff2");
+    font-weight: 800;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "Big Shoulders Text";
+    src: url("fonts/BigShouldersText-Bold.woff2") format("woff2");
+    font-weight: 700;
+    font-display: swap;
+  }
+
   :root {
-    --bg: #16181d;
-    --bar: #22252c;
-    --btn: #313641;
-    --btn-active: #ffd23f;
-    --txt: #f4f5f7;
-    --muted: #b4bac6;
-    --danger: #e0444f;
+    --wall: #e6e8eb;        /* pared del pabellón, fondo de la app */
+    --alu: #d3d7dc;         /* aluminio del marco y la bandeja */
+    --alu-light: #f3f5f7;
+    --alu-edge: #a9b0b8;
+    --graphite: #1d2125;    /* texto e iconos */
+    --graphite-soft: #4a525b;
+    --marker: #ffd400;      /* rotulador amarillo */
+    --danger: #c62828;
+    --display: "Big Shoulders Display", "Arial Narrow", sans-serif-condensed, sans-serif;
+    --label: "Big Shoulders Text", "Arial Narrow", sans-serif-condensed, sans-serif;
+    --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
@@ -25,9 +45,9 @@
     height: 100dvh;
     display: flex;
     flex-direction: column;
-    background: var(--bg);
-    color: var(--txt);
-    font: 600 15px/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--wall);
+    color: var(--graphite);
+    font: 500 16px/1.3 var(--body);
     overflow: hidden;
     overscroll-behavior: none;
     -webkit-user-select: none;
@@ -40,13 +60,14 @@
     clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
   }
 
+  /* ---------- pizarra ---------- */
   /* Margen lateral amplio: aleja las fichas de la franja del gesto "atrás" de Android. */
   #stage {
     position: relative;
     flex: 1;
     min-width: 0;
     min-height: 0;
-    padding: max(6px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 4px max(14px, env(safe-area-inset-left));
+    padding: max(8px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 6px max(14px, env(safe-area-inset-left));
   }
   #pitch { display: block; width: 100%; height: 100%; touch-action: none; }
   #pitch.drawing { cursor: crosshair; }
@@ -54,181 +75,196 @@
   #pitch .token .ring { display: none; }
   #pitch .token.selected .ring,
   #pitch .token:focus-visible .ring { display: inline; }
+  #pitch .token .body {
+    filter: drop-shadow(0 1px .8px rgba(6, 22, 44, .5));
+    transition: transform .12s ease-out, filter .12s ease-out;
+  }
+  /* El imán se despega de la pizarra mientras se arrastra. */
+  #pitch .token.lifted .body {
+    transform: scale(1.12);
+    filter: drop-shadow(0 7px 5px rgba(6, 22, 44, .45));
+  }
+  #pitch .token text {
+    font-family: var(--display);
+    font-weight: 800;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #pitch .token .body { transition: none; }
+  }
 
-  .bubble {
+  .note {
     position: absolute;
     left: 50%;
     transform: translateX(-50%);
-    max-width: calc(100% - 28px);
-    padding: 7px 14px;
-    border-radius: 14px;
-    background: var(--btn-active);
-    color: #111;
-    font-size: 14px;
+    max-width: calc(100% - 40px);
+    padding: 8px 16px 9px;
+    border-radius: 12px;
+    background: var(--graphite);
+    color: #fff;
+    font: 700 17px/1.35 var(--label);
+    letter-spacing: .01em;
     text-align: center;
-    box-shadow: 0 2px 10px rgba(0,0,0,.45);
+    box-shadow: 0 4px 14px rgba(20, 28, 38, .35);
   }
-  #hint { top: max(10px, calc(env(safe-area-inset-top) + 4px)); pointer-events: none; }
+  /* El aviso va en la mitad de la pizarra contraria a la ficha elegida, para no taparla. */
+  #hint { top: max(14px, calc(env(safe-area-inset-top) + 8px)); pointer-events: none; }
+  #hint.at-bottom { top: auto; bottom: 18px; }
   #toast {
-    bottom: 14px;
+    bottom: 18px;
     display: flex;
     align-items: center;
-    gap: 10px;
-    width: min(calc(100% - 28px), 440px);
-    background: #262a33;
-    color: var(--txt);
+    gap: 12px;
+    width: min(calc(100% - 40px), 460px);
     text-align: left;
-    border: 2px solid var(--btn-active);
   }
   #toast[hidden], #hint[hidden] { display: none; }
-  #toast p { flex: 1; font-size: 14px; font-weight: 500; }
+  #toast p { flex: 1; }
   #toast button {
-    min-height: 44px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 10px;
-    background: var(--btn-active); color: #111; font: inherit; font-size: 14px;
+    min-height: 48px; min-width: 48px; padding: 0 16px; border: 0; border-radius: 10px;
+    background: var(--marker); color: var(--graphite);
+    font: 700 18px/1 var(--label);
   }
+  #toast button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
+  /* ---------- bandeja de herramientas ---------- */
   #bar {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
-    gap: 4px;
-    padding: 6px max(6px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
-    background: var(--bar);
+    gap: 5px;
+    padding: 8px max(8px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    background: var(--alu);
+    border-top: 1px solid var(--alu-light);
+    box-shadow: 0 -1px 0 var(--alu-edge), inset 0 2px 0 rgba(255,255,255,.55);
   }
   #bar button {
-    min-height: 60px;
+    min-height: 62px;
     min-width: 48px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    padding: 0 2px;
-    border: 0;
-    border-radius: 10px;
-    background: var(--btn);
-    color: var(--txt);
-    font: inherit;
-    font-size: clamp(12px, 3.4vw, 14px);
-    font-weight: 700;
-    line-height: 1.1;
+    gap: 2px;
+    padding: 4px 2px 3px;
+    border: 1px solid var(--alu-edge);
+    border-bottom-width: 3px;
+    border-radius: 9px;
+    background: var(--alu-light);
+    color: var(--graphite);
+    font: 700 clamp(14px, 4.1vw, 17px)/1.05 var(--label);
+    letter-spacing: .01em;
     text-align: center;
     touch-action: manipulation;
     cursor: pointer;
   }
-  #bar button:active { filter: brightness(1.25); }
-  #bar button:focus-visible { outline: 3px solid var(--btn-active); outline-offset: 2px; }
-  #bar button:disabled { opacity: .4; cursor: default; }
+  #bar button:active { transform: translateY(1px); border-bottom-width: 2px; }
+  #bar button:focus-visible { outline: 3px solid var(--graphite); outline-offset: 2px; }
+  #bar button:disabled { color: #8a929b; border-color: #c2c8ce; cursor: default; transform: none; border-bottom-width: 3px; }
   #bar button svg { width: 24px; height: 24px; flex: none; }
-  #bar button[aria-pressed="true"] { background: var(--btn-active); color: #111; }
+  /* Rotulador destapado: modo dibujo activo. */
+  #bar button[aria-pressed="true"] { background: var(--marker); border-color: #b39500; }
 
-  /* En horizontal: campo tumbado y barra en columna a la derecha. */
+  /* En horizontal: pizarra tumbada y bandeja en columna a la derecha. */
   @media (orientation: landscape) {
     body { flex-direction: row; }
-    #stage { padding: max(4px, env(safe-area-inset-top)) 10px max(4px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
+    #stage { padding: max(6px, env(safe-area-inset-top)) 10px max(6px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
     #bar {
-      width: 128px;
+      width: 136px;
       grid-template-columns: 1fr;
       grid-template-rows: repeat(6, 1fr);
-      padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) 6px;
+      padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) 8px;
+      border-top: 0;
+      border-left: 1px solid var(--alu-light);
+      box-shadow: -1px 0 0 var(--alu-edge), inset 2px 0 0 rgba(255,255,255,.55);
     }
     #bar button {
       min-height: 44px;
       flex-direction: row;
       justify-content: flex-start;
-      gap: 8px;
+      gap: 9px;
       padding: 0 10px;
-      font-size: 13.5px;
+      font-size: 17px;
       text-align: left;
     }
   }
 
+  /* ---------- ventanas ---------- */
   dialog {
     margin: max(16px, env(safe-area-inset-top)) auto auto; /* arriba: el teclado no tapa los botones */
     width: min(92vw, 420px);
     max-height: 86dvh;
-    padding: 18px;
-    border: 0;
+    padding: 20px;
+    border: 1px solid var(--alu-edge);
     border-radius: 16px;
-    background: #262a33;
-    color: var(--txt);
-    box-shadow: 0 10px 40px rgba(0,0,0,.6);
+    background: var(--alu-light);
+    color: var(--graphite);
+    box-shadow: 0 14px 40px rgba(20, 28, 38, .35);
   }
-  dialog::backdrop { background: rgba(0,0,0,.6); }
-  dialog h2 { font-size: 19px; margin-bottom: 12px; }
+  dialog::backdrop { background: rgba(23, 33, 45, .55); }
+  dialog h2 { font: 800 30px/1.1 var(--display); letter-spacing: .01em; margin-bottom: 14px; }
   dialog input {
     width: 100%;
-    min-height: 52px;
+    min-height: 54px;
     padding: 0 14px;
-    border: 2px solid #4a5060;
+    border: 2px solid var(--alu-edge);
     border-radius: 10px;
-    background: #15171c;
-    color: var(--txt);
-    font: inherit;
-    font-size: 20px;
+    background: #fff;
+    color: var(--graphite);
+    font: 500 20px var(--body);
     -webkit-user-select: text;
     user-select: text;
   }
-  dialog input:focus { outline: none; border-color: var(--btn-active); }
-  .row { display: flex; gap: 10px; margin-top: 12px; }
+  dialog input:focus { outline: none; border-color: var(--graphite); box-shadow: 0 0 0 2px var(--graphite); }
+  .row { display: flex; gap: 10px; margin-top: 14px; }
   .row > * { flex: 1; }
+  .row > .primary { flex: 1.5; }
+  .row .dbtn { padding: 0 10px; white-space: nowrap; }
   .dbtn {
     min-height: 52px;
     min-width: 48px;
     padding: 0 14px;
-    border: 0;
+    border: 1px solid var(--alu-edge);
+    border-bottom-width: 3px;
     border-radius: 10px;
-    background: var(--btn);
-    color: var(--txt);
-    font: inherit;
-    font-size: 16px;
+    background: #fff;
+    color: var(--graphite);
+    font: 700 19px/1 var(--label);
     cursor: pointer;
     touch-action: manipulation;
   }
-  .dbtn:focus-visible { outline: 3px solid var(--btn-active); outline-offset: 2px; }
-  .dbtn.primary { background: var(--btn-active); color: #111; }
-  .dbtn.danger { background: var(--danger); color: #fff; }
-  .err { margin-top: 8px; color: #ff9aa1; font-size: 15px; }
-  .status { margin-top: 8px; color: var(--btn-active); font-size: 15px; min-height: 1.2em; }
+  .dbtn:focus-visible { outline: 3px solid var(--graphite); outline-offset: 2px; }
+  .dbtn.primary { background: var(--graphite); border-color: #000; color: #fff; }
+  .dbtn.danger { background: var(--danger); border-color: #8e1b1b; color: #fff; }
+  .err { margin-top: 8px; color: var(--danger); font-size: 15px; font-weight: 600; }
+  .status { margin-top: 10px; color: var(--graphite-soft); font-size: 15px; min-height: 1.3em; }
 
-  #playList { list-style: none; margin-top: 16px; overflow-y: auto; max-height: 48dvh; }
+  #playList { list-style: none; margin-top: 14px; overflow-y: auto; max-height: 48dvh; }
   #playList li {
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 10px 0;
-    border-top: 1px solid #3a3f4b;
+    border-top: 1px solid #cdd2d8;
   }
   #playList .info { flex: 1; min-width: 0; }
-  #playList .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #playList .date { color: var(--muted); font-size: 13px; font-weight: 500; margin-top: 2px; }
-  #playList .empty { color: var(--muted); font-weight: 500; border: 0; }
-  #playList .dbtn { min-height: 48px; padding: 0 12px; }
+  #playList .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #playList .date { color: var(--graphite-soft); font-size: 13px; margin-top: 2px; }
+  #playList .empty { color: var(--graphite-soft); border: 0; }
+  #playList .dbtn { min-height: 48px; padding: 0 12px; font-size: 18px; }
 </style>
 </head>
 <body>
 
 <div id="stage">
-  <svg id="pitch" viewBox="-1.6 -1.8 23.2 43.6" preserveAspectRatio="xMidYMid meet"
-       role="group" aria-label="Campo de fútbol sala" aria-describedby="kbdHelp">
+  <svg id="pitch" viewBox="-2 -2.2 24 44.4" preserveAspectRatio="xMidYMid meet"
+       role="group" aria-label="Pizarra con el campo de fútbol sala" aria-describedby="kbdHelp">
     <defs>
-      <pattern id="wood" patternUnits="userSpaceOnUse" width="2.4" height="9">
-        <rect width="2.4" height="9" fill="#b87b44"/>
-        <rect x="0.6" width="0.6" height="9" fill="#b07340"/>
-        <rect x="1.2" width="0.6" height="9" fill="#bc7f48"/>
-        <rect x="1.8" width="0.6" height="9" fill="#b47744"/>
-        <g stroke="rgba(50,25,0,.2)" stroke-width="0.025">
-          <line x1="0" y1="0" x2="0" y2="9"/>
-          <line x1="0.6" y1="0" x2="0.6" y2="9"/>
-          <line x1="1.2" y1="0" x2="1.2" y2="9"/>
-          <line x1="1.8" y1="0" x2="1.8" y2="9"/>
-          <line x1="0" y1="2.1" x2="0.6" y2="2.1"/>
-          <line x1="0.6" y1="6.4" x2="1.2" y2="6.4"/>
-          <line x1="1.2" y1="3.7" x2="1.8" y2="3.7"/>
-          <line x1="1.8" y1="7.9" x2="2.4" y2="7.9"/>
-        </g>
-      </pattern>
+      <linearGradient id="alu" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#f6f7f9"/>
+        <stop offset=".45" stop-color="#cfd4d9"/>
+        <stop offset="1" stop-color="#a7aeb6"/>
+      </linearGradient>
       <pattern id="net" patternUnits="userSpaceOnUse" width="0.3" height="0.3">
-        <path d="M0 0 L0.3 0.3 M0.3 0 L0 0.3" stroke="rgba(255,255,255,.45)" stroke-width="0.03"/>
+        <path d="M0 0 L0.3 0.3 M0.3 0 L0 0.3" stroke="rgba(255,255,255,.5)" stroke-width="0.03"/>
       </pattern>
     </defs>
 
@@ -236,8 +272,11 @@
          En horizontal se gira 90° sin cambiar el modelo. -->
     <g id="world">
       <g id="court" aria-hidden="true">
-        <rect x="-1.6" y="-1.8" width="23.2" height="43.6" rx="0.4" fill="#2c6487"/>
-        <rect x="0" y="0" width="20" height="40" fill="url(#wood)"/>
+        <!-- Marco de aluminio de la pizarra -->
+        <rect x="-2" y="-2.2" width="24" height="44.4" rx="0.9" fill="url(#alu)"/>
+        <rect x="-1.6" y="-1.8" width="23.2" height="43.6" rx="0.45" fill="#184a7e"
+              stroke="rgba(8,20,36,.45)" stroke-width="0.08"/>
+        <rect x="0" y="0" width="20" height="40" fill="#2463a6"/>
         <rect x="8.5" y="-1" width="3" height="1" fill="url(#net)" stroke="#fff" stroke-width="0.14"/>
         <rect x="8.5" y="40" width="3" height="1" fill="url(#net)" stroke="#fff" stroke-width="0.14"/>
         <g fill="none" stroke="#fff" stroke-width="0.12">
@@ -267,16 +306,16 @@
     </g>
   </svg>
 
-  <div id="hint" class="bubble" hidden></div>
-  <div id="toast" class="bubble" role="status" hidden>
-    <p>Toca un jugador y luego el campo para moverlo, o arrástralo. Mantén pulsado un jugador para cambiar su dorsal.</p>
+  <div id="hint" class="note" hidden></div>
+  <div id="toast" class="note" role="status" hidden>
+    <p>Toca un jugador y luego el sitio adonde va, o arrástralo. Mantén pulsado un jugador para cambiar su dorsal.</p>
     <button id="toastOk" type="button">Entendido</button>
   </div>
   <p id="kbdHelp" class="sr-only">Usa Tabulador para elegir una ficha y las flechas para moverla; con Mayúsculas avanza 2 metros. Intro cambia el dorsal de un jugador.</p>
   <div id="live" class="sr-only" aria-live="polite"></div>
 </div>
 
-<nav id="bar" aria-label="Controles de la pizarra">
+<nav id="bar" aria-label="Herramientas de la pizarra">
   <button id="btnRombo" type="button">
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4" r="2.6"/><circle cx="4" cy="12" r="2.6"/><circle cx="20" cy="12" r="2.6"/><circle cx="12" cy="20" r="2.6"/></svg>
     <span>Rombo</span>
@@ -310,7 +349,7 @@
     <p id="numErr" class="err" hidden>Escribe un número entero del 1 al 99.</p>
     <div class="row">
       <button id="numCancel" class="dbtn" type="button">Cancelar</button>
-      <button class="dbtn primary" type="submit">Aceptar</button>
+      <button class="dbtn primary" type="submit">Cambiar dorsal</button>
     </div>
   </form>
 </dialog>
@@ -321,7 +360,7 @@
     <input id="playName" type="text" maxlength="40" placeholder="Nombre de la jugada" autocomplete="off" aria-label="Nombre de la jugada">
     <div class="row">
       <button id="playsClose" class="dbtn" type="button">Cerrar</button>
-      <button class="dbtn primary" type="submit">Guardar</button>
+      <button class="dbtn primary" type="submit">Guardar jugada</button>
     </div>
     <p id="playsStatus" class="status" role="status"></p>
   </form>
@@ -351,13 +390,15 @@
     rombo:    [[10, 38.5], [10, 32], [4, 27], [16, 27], [10, 22.5]],
     cuadrado: [[10, 38.5], [6, 32], [14, 32], [6, 24.5], [14, 24.5]],
   };
-  // Cada equipo se distingue también por la forma, no solo por el color.
+  // Imanes con los petos de entrenamiento. Cada equipo se distingue también por la forma;
+  // el portero es grafito con el número del color de su equipo.
   const TEAMS = {
-    A: { name: 'Azul', field: '#1f5fd6', gk: '#0b2a66', shape: 'circle' },
-    B: { name: 'Rojo', field: '#d7263d', gk: '#6a0d1c', shape: 'square' },
+    A: { name: 'Naranja', shape: 'circle', fill: '#ff6a13', ink: '#15181c', edge: '#ffffff', gkInk: '#ff7a2a' },
+    B: { name: 'Blanco',  shape: 'square', fill: '#f7f7f4', ink: '#15181c', edge: '#c3c9cf', gkInk: '#ffffff' },
   };
-  const DARK = '#0d0f14';
-  const INK = '#ffd23f';
+  const GK_FILL = '#22272e';
+  const MARKER = '#ffd400';
+  const INK = '#15181c';
 
   const stage = document.getElementById('stage');
   const svg = document.getElementById('pitch');
@@ -414,7 +455,7 @@
   }
   document.addEventListener('visibilitychange', keepAwake);
 
-  // ---------- fichas ----------
+  // ---------- fichas (imanes) ----------
   function labelFor(o) {
     if (o.kind === 'ball') return 'Balón';
     return `${TEAMS[o.team].name} ${o.num}${o.gk ? ', portero' : ''}`;
@@ -424,39 +465,47 @@
     const g = o.el;
     g.replaceChildren();
     const ringW = 3 / view.ppm;
+    const body = el('g', { class: 'body' });
     if (o.kind === 'ball') {
       const R = view.rBall;
-      g.appendChild(el('circle', { class: 'ring', r: R + 5 / view.ppm, fill: 'none', stroke: INK, 'stroke-width': ringW }));
-      g.appendChild(el('circle', { r: R, fill: '#fff', stroke: DARK, 'stroke-width': R * 0.2 }));
-      g.appendChild(el('path', {
+      g.appendChild(el('circle', { class: 'ring', r: R + 5 / view.ppm, fill: 'none', stroke: MARKER, 'stroke-width': ringW }));
+      body.appendChild(el('circle', { r: R, fill: '#fff', stroke: INK, 'stroke-width': R * 0.18 }));
+      body.appendChild(el('path', {
         d: 'M0 -0.38 L0.361 -0.117 L0.223 0.307 L-0.223 0.307 L-0.361 -0.117 Z',
-        transform: `scale(${R})`, fill: DARK,
+        transform: `scale(${R})`, fill: INK,
       }));
+      g.appendChild(body);
       return;
     }
     const R = view.rPlayer;
     const team = TEAMS[o.team];
-    const fill = o.gk ? team.gk : team.field;
-    const inner = 0.84;
+    const fill = o.gk ? GK_FILL : team.fill;
+    const edge = o.gk ? '#ffffff' : team.edge; // borde claro: contrasta con la pista
+    const ink = o.gk ? team.gkInk : team.ink;
+    const edgeW = R * 0.13;
+    // La cara del imán (brillo y dorsal) se gira con la pantalla para leerse siempre derecha.
+    const face = el('g', view.landscape ? { transform: 'rotate(-90)' } : {});
     if (team.shape === 'circle') {
-      g.appendChild(el('circle', { class: 'ring', r: R + 5 / view.ppm, fill: 'none', stroke: INK, 'stroke-width': ringW }));
-      g.appendChild(el('circle', { r: R, fill: DARK }));
-      g.appendChild(el('circle', { r: R * inner, fill, stroke: '#fff', 'stroke-width': R * 0.11 }));
+      g.appendChild(el('circle', { class: 'ring', r: R + 5 / view.ppm, fill: 'none', stroke: MARKER, 'stroke-width': ringW }));
+      body.appendChild(el('circle', { r: R - edgeW / 2, fill, stroke: edge, 'stroke-width': edgeW }));
+      face.appendChild(el('ellipse', { cx: 0, cy: -R * 0.62, rx: R * 0.36, ry: R * 0.1, fill: '#fff', opacity: o.gk ? 0.18 : 0.4 }));
     } else {
-      const h = R * 0.9, hi = h * inner;
-      g.appendChild(el('circle', { class: 'ring', r: h * 1.32 + 4 / view.ppm, fill: 'none', stroke: INK, 'stroke-width': ringW }));
-      g.appendChild(el('rect', { x: -h, y: -h, width: 2 * h, height: 2 * h, rx: h * 0.32, fill: DARK }));
-      g.appendChild(el('rect', { x: -hi, y: -hi, width: 2 * hi, height: 2 * hi, rx: hi * 0.28, fill, stroke: '#fff', 'stroke-width': R * 0.11 }));
+      const h = R * 0.9;
+      g.appendChild(el('circle', { class: 'ring', r: h * 1.32 + 4 / view.ppm, fill: 'none', stroke: MARKER, 'stroke-width': ringW }));
+      body.appendChild(el('rect', {
+        x: -h + edgeW / 2, y: -h + edgeW / 2, width: 2 * h - edgeW, height: 2 * h - edgeW, rx: h * 0.3,
+        fill, stroke: edge, 'stroke-width': edgeW,
+      }));
+      face.appendChild(el('rect', { x: -h * 0.4, y: -h * 0.74, width: h * 0.8, height: h * 0.14, rx: h * 0.07, fill: '#fff', opacity: o.gk ? 0.18 : 0.7 }));
     }
     const t = el('text', {
-      'text-anchor': 'middle', dy: '0.35em', fill: '#fff',
-      'font-size': R * 1.12, 'font-weight': 800,
-      'font-family': 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif',
-      'aria-hidden': 'true',
+      'text-anchor': 'middle', dy: '0.36em', fill: ink,
+      'font-size': R * 1.5, 'aria-hidden': 'true',
     });
-    if (view.landscape) t.setAttribute('transform', 'rotate(-90)');
     t.textContent = String(o.num);
-    g.appendChild(t);
+    face.appendChild(t);
+    body.appendChild(face);
+    g.appendChild(body);
   }
 
   function setPos(o, x, y) {
@@ -522,7 +571,7 @@
     const land = landscapeMQ.matches;
     if (land !== view.landscape) cancelInteractions();
     view.landscape = land;
-    svg.setAttribute('viewBox', land ? '-1.8 -1.6 43.6 23.2' : '-1.6 -1.8 23.2 43.6');
+    svg.setAttribute('viewBox', land ? '-2.2 -2 44.4 24' : '-2 -2.2 24 44.4');
     if (land) world.setAttribute('transform', 'translate(40 0) rotate(90)');
     else world.removeAttribute('transform');
     const m = world.getScreenCTM();
@@ -532,6 +581,7 @@
     view.rBall = Math.max(0.42, MIN_BALL_PX / 2 / view.ppm);
     view.sw = Math.max(0.25, MIN_STROKE_PX / view.ppm);
     for (const o of allTokens()) drawToken(o);
+    if (state.selected) state.selected.el.classList.add('selected');
     renderStrokes();
   }
 
@@ -591,13 +641,20 @@
 
   function updateHint() {
     let msg = '';
-    if (state.mode === 'draw') msg = 'Modo dibujo · arrastra para trazar flechas';
+    if (state.mode === 'draw') msg = 'Dibuja con el dedo para trazar flechas.';
     else if (state.selected) {
-      msg = `Toca el campo para mover: ${labelFor(state.selected)}`;
-      if (state.selected.kind === 'player') msg += ' · mantén pulsado para el dorsal';
+      const who = state.selected.kind === 'ball' ? 'el balón' : `al ${labelFor(state.selected)}`;
+      msg = `Toca el campo para mover ${who}.`;
+      if (state.selected.kind === 'player') msg += ' Mantén pulsado para cambiar el dorsal.';
     }
     hint.textContent = msg;
     hint.hidden = !msg;
+    let bottom = false;
+    if (state.selected) {
+      const r = stage.getBoundingClientRect();
+      bottom = toClient(state.selected.x, state.selected.y).y < r.top + r.height / 2;
+    }
+    hint.classList.toggle('at-bottom', bottom);
   }
 
   let announceTimer = null;
@@ -605,12 +662,15 @@
     clearTimeout(announceTimer);
     announceTimer = setTimeout(() => {
       const side = view.landscape ? 'la banda de arriba' : 'la banda izquierda';
-      live.textContent = `${labelFor(o)}: a ${fmt(H - o.y)} m de la portería azul y ${fmt(o.x)} m de ${side}`;
+      live.textContent = `${labelFor(o)}: a ${fmt(H - o.y)} m de la portería naranja y ${fmt(o.x)} m de ${side}`;
     }, 250);
   }
 
   function cancelInteractions() {
-    for (const d of drags.values()) clearTimeout(d.timer);
+    for (const d of drags.values()) {
+      clearTimeout(d.timer);
+      if (d.obj) d.obj.el.classList.remove('lifted');
+    }
     drags.clear();
     liveStrokes.clear();
     layerLive.replaceChildren();
@@ -629,7 +689,7 @@
     restoreOrder();
   }
 
-  // ---------- trazos ----------
+  // ---------- trazos de rotulador ----------
   function strokeShape(pts) {
     const g = el('g', { class: 'stroke' });
     const n = pts.length;
@@ -645,19 +705,16 @@
     let ux = P[0] - Q[0], uy = P[1] - Q[1];
     const L = Math.hypot(ux, uy) || 1;
     ux /= L; uy /= L;
-    const HL = Math.min(sw * 3.6, total * 0.7), HW = HL * 0.62;
-    const bx = P[0] - ux * HL, by = P[1] - uy * HL;
-    const body = pts.slice(0, k + 1).concat([[bx, by]]);
-    const d = 'M' + body.map(p => `${r3(p[0])} ${r3(p[1])}`).join(' L');
+    // Punta abierta, como se dibuja con rotulador.
+    const HL = Math.min(sw * 4.2, Math.max(total * 0.6, sw * 2)), HW = HL * 0.68;
     const nx = -uy, ny = ux;
-    const head = [[P[0], P[1]], [bx + nx * HW, by + ny * HW], [bx - nx * HW, by - ny * HW]]
-      .map(p => `${r3(p[0])},${r3(p[1])}`).join(' ');
-    const casing = 2.2 / view.ppm; // contorno oscuro: la flecha se ve sobre el parqué y al sol
-    const common = { 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
-    g.appendChild(el('path', { d, fill: 'none', stroke: DARK, 'stroke-width': sw + 2 * casing, ...common }));
-    g.appendChild(el('polygon', { points: head, fill: DARK, stroke: DARK, 'stroke-width': 2 * casing, ...common }));
-    g.appendChild(el('path', { d, fill: 'none', stroke: INK, 'stroke-width': sw, ...common }));
-    g.appendChild(el('polygon', { points: head, fill: INK, stroke: INK, 'stroke-width': sw * 0.25, ...common }));
+    const bx = P[0] - ux * HL, by = P[1] - uy * HL;
+    const common = { fill: 'none', stroke: MARKER, 'stroke-width': sw, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+    g.appendChild(el('path', { d: 'M' + pts.map(p => `${r3(p[0])} ${r3(p[1])}`).join(' L'), ...common }));
+    g.appendChild(el('path', {
+      d: `M${r3(bx + nx * HW)} ${r3(by + ny * HW)} L${r3(P[0])} ${r3(P[1])} L${r3(bx - nx * HW)} ${r3(by - ny * HW)}`,
+      ...common,
+    }));
     return g;
   }
 
@@ -729,6 +786,7 @@
         pushHistory();
         select(null);
         layerTokens.appendChild(d.obj.el); // la ficha arrastrada pasa por encima
+        d.obj.el.classList.add('lifted');
       }
     }
     if (d.obj) {
@@ -755,6 +813,7 @@
     if (!d) return;
     clearTimeout(d.timer);
     drags.delete(e.pointerId);
+    if (d.obj) d.obj.el.classList.remove('lifted');
     if (!drags.size) restoreOrder();
     if (e.type !== 'pointerup' || d.moved) return;
     // Toque sin arrastre: alternativa al arrastre (tocar ficha y luego destino).
@@ -800,7 +859,7 @@
     }
   });
 
-  // ---------- barra ----------
+  // ---------- bandeja ----------
   const btnMode = document.getElementById('btnMode');
 
   function setMode(mode) {
@@ -813,14 +872,14 @@
     updateHint();
   }
 
-  function formationButton(name, label) {
+  function formationButton(name) {
     pushHistory();
     applyFormation(name);
-    live.textContent = `Equipos en ${label}`;
+    live.textContent = `Equipos en ${name}`;
   }
 
-  document.getElementById('btnRombo').addEventListener('click', () => formationButton('rombo', 'rombo'));
-  document.getElementById('btnCuadrado').addEventListener('click', () => formationButton('cuadrado', 'cuadrado'));
+  document.getElementById('btnRombo').addEventListener('click', () => formationButton('rombo'));
+  document.getElementById('btnCuadrado').addEventListener('click', () => formationButton('cuadrado'));
   btnMode.addEventListener('click', () => setMode(state.mode === 'draw' ? 'move' : 'draw'));
   btnUndo.addEventListener('click', undo);
   document.getElementById('btnClear').addEventListener('click', () => {
@@ -843,7 +902,8 @@
     numInput.value = p.num;
     numErr.hidden = true;
     numInput.removeAttribute('aria-invalid');
-    document.getElementById('numTitle').textContent = `Dorsal · ${TEAMS[p.team].name}${p.gk ? ', portero' : ''}`;
+    const team = TEAMS[p.team].name.toLowerCase();
+    document.getElementById('numTitle').textContent = p.gk ? `Dorsal del portero ${team}` : `Dorsal del ${team} ${p.num}`;
     numDlg.showModal();
     numInput.focus();
     numInput.select();
@@ -888,7 +948,7 @@
       localStorage.setItem(STORE_KEY, JSON.stringify(list));
       return true;
     } catch (_) {
-      playsStatus.textContent = 'No se pudo guardar: el almacenamiento está lleno o bloqueado.';
+      playsStatus.textContent = 'No se ha guardado: el móvil no deja guardar más datos. Borra alguna jugada y vuelve a probar.';
       return false;
     }
   }
@@ -901,7 +961,7 @@
     if (!plays.length) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = 'Todavía no hay jugadas guardadas.';
+      li.textContent = 'Aún no hay jugadas. Coloca a los jugadores y guarda la jugada con un nombre.';
       playList.appendChild(li);
       return;
     }
@@ -956,7 +1016,7 @@
     });
     if (writePlays(plays)) {
       playName.value = '';
-      playsStatus.textContent = `Guardada: «${name}»`;
+      playsStatus.textContent = `Jugada guardada: «${name}»`;
       renderPlayList();
     }
   });
@@ -977,7 +1037,7 @@
       // Dos toques para borrar, sin diálogos del navegador.
       if (btn.dataset.confirm !== '1') {
         btn.dataset.confirm = '1';
-        btn.textContent = '¿Seguro?';
+        btn.textContent = '¿Borrar?';
         btn.classList.add('danger');
         setTimeout(() => {
           if (btn.isConnected) {
@@ -989,7 +1049,7 @@
         return;
       }
       if (writePlays(plays.filter(p => p.id !== id))) {
-        playsStatus.textContent = `Borrada: «${play.name}»`;
+        playsStatus.textContent = `Jugada borrada: «${play.name}»`;
         renderPlayList();
       }
     }
@@ -1017,6 +1077,7 @@
   applyFormation('rombo');
   new ResizeObserver(layout).observe(stage);
   landscapeMQ.addEventListener('change', layout);
+  if (document.fonts) document.fonts.ready.then(layout);
   keepAwake();
 
   if ('serviceWorker' in navigator) {
