@@ -5,24 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#e6e8eb">
 <meta name="description" content="Pizarra táctica de fútbol sala para explicar jugadas.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pizarra">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Pizarra Fútbol Sala</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png" type="image/png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/BigShouldersDisplay-ExtraBold.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/BigShouldersText-Bold.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-  /* Big Shoulders · SIL Open Font License 1.1 (fonts/OFL.txt) */
+  /* Big Shoulders Display (solo dorsales) · SIL Open Font License 1.1 (fonts/OFL.txt) */
   @font-face {
     font-family: "Big Shoulders Display";
     src: url("fonts/BigShouldersDisplay-ExtraBold.woff2") format("woff2");
     font-weight: 800;
-    font-display: swap;
-  }
-  @font-face {
-    font-family: "Big Shoulders Text";
-    src: url("fonts/BigShouldersText-Bold.woff2") format("woff2");
-    font-weight: 700;
     font-display: swap;
   }
 
@@ -36,7 +33,7 @@
     --marker: #ffd400;      /* rotulador amarillo */
     --danger: #c62828;
     --display: "Big Shoulders Display", "Arial Narrow", sans-serif-condensed, sans-serif;
-    --label: "Big Shoulders Text", "Arial Narrow", sans-serif-condensed, sans-serif;
+    /* Todo el texto de la interfaz usa la letra del sistema: es la que mejor se lee en cada móvil. */
     --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -101,74 +98,98 @@
     border-radius: 12px;
     background: var(--graphite);
     color: #fff;
-    font: 700 17px/1.35 var(--label);
-    letter-spacing: .01em;
+    font: 600 16px/1.4 var(--body);
     text-align: center;
     box-shadow: 0 4px 14px rgba(20, 28, 38, .35);
   }
   /* El aviso va en la mitad de la pizarra contraria a la ficha elegida, para no taparla. */
   #hint { top: max(14px, calc(env(safe-area-inset-top) + 8px)); pointer-events: none; }
   #hint.at-bottom { top: auto; bottom: 18px; }
+  /* Consejo de primer uso: fijo a la pantalla para que siempre quepa, también con zoom. */
   #toast {
-    bottom: 18px;
+    position: fixed;
+    z-index: 5;
+    top: max(12px, env(safe-area-inset-top));
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    width: min(calc(100% - 40px), 460px);
+    gap: 10px 12px;
+    width: min(calc(100vw - 24px), 460px);
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
     text-align: left;
   }
+  #toast p { flex: 1 1 200px; }
+  #toast button { flex: 1 0 auto; }
   #toast[hidden], #hint[hidden] { display: none; }
-  #toast p { flex: 1; }
   #toast button {
     min-height: 48px; min-width: 48px; padding: 0 16px; border: 0; border-radius: 10px;
     background: var(--marker); color: var(--graphite);
-    font: 700 18px/1 var(--label);
+    font: 700 17px/1.2 var(--body);
   }
   #toast button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
-  /* ---------- bandeja de herramientas ---------- */
+  /* ---------- bandeja de herramientas ----------
+     Dos filas de tres: arriba, dibujar (Dibujar, Deshacer, Borrar trazos);
+     abajo, colocar (Rombo, Cuadrado, Jugadas). Texto grande, palabras enteras. */
   #bar {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 5px;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
     padding: 8px max(8px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     background: var(--alu);
     border-top: 1px solid var(--alu-light);
     box-shadow: 0 -1px 0 var(--alu-edge), inset 0 2px 0 rgba(255,255,255,.55);
   }
   #bar button {
-    min-height: 62px;
+    min-height: 54px;
     min-width: 48px;
     display: flex;
-    flex-direction: column;
+    flex-direction: column; /* en vertical, icono encima: el texto tiene todo el ancho del botón */
     align-items: center;
     justify-content: center;
-    gap: 2px;
-    padding: 4px 2px 3px;
-    border: 1px solid var(--alu-edge);
+    gap: 3px;
+    padding: 6px 4px;
+    border: 1.5px solid #6b737c; /* 3,3:1 contra la bandeja: se ve dónde acaba cada botón */
     border-bottom-width: 3px;
-    border-radius: 9px;
-    background: var(--alu-light);
+    border-radius: 10px;
+    background: #fff;
     color: var(--graphite);
-    font: 700 clamp(14px, 4.1vw, 17px)/1.05 var(--label);
-    letter-spacing: .01em;
+    font: 700 17px/1.15 var(--body);
     text-align: center;
     touch-action: manipulation;
     cursor: pointer;
   }
+  #bar button span { overflow-wrap: normal; word-break: normal; hyphens: manual; } /* nunca "Cuadra-do" */
   #bar button:active { transform: translateY(1px); border-bottom-width: 2px; }
   #bar button:focus-visible { outline: 3px solid var(--graphite); outline-offset: 2px; }
-  #bar button:disabled { color: #8a929b; border-color: #c2c8ce; cursor: default; transform: none; border-bottom-width: 3px; }
+  /* Desactivado: se sigue leyendo (6:1), pero sin relieve y con borde discontinuo. */
+  #bar button:disabled {
+    background: #eceef1; color: #4f5760;
+    border-style: dashed; border-color: #6b737c; border-bottom-width: 1.5px;
+    cursor: default; transform: none;
+  }
   #bar button svg { width: 24px; height: 24px; flex: none; }
   /* Rotulador destapado: modo dibujo activo. */
-  #bar button[aria-pressed="true"] { background: var(--marker); border-color: #b39500; }
+  #bar button[aria-pressed="true"] { background: var(--marker); border-color: #8a7300; box-shadow: inset 0 2px 0 rgba(0,0,0,.12); }
+
+  /* Pantallas muy estrechas o zoom grande: dos columnas. */
+  @media (max-width: 330px) {
+    #bar { grid-template-columns: repeat(2, 1fr); }
+  }
+  /* Zoom muy grande (menos de 230 px útiles): un punto menos para que "Cuadrado" quepa entero. */
+  @media (max-width: 229px) {
+    #bar { gap: 4px; padding-left: 4px; padding-right: 4px; }
+    #bar button { font-size: 15px; padding: 6px 2px; }
+  }
 
   /* En horizontal: pizarra tumbada y bandeja en columna a la derecha. */
   @media (orientation: landscape) {
     body { flex-direction: row; }
     #stage { padding: max(6px, env(safe-area-inset-top)) 10px max(6px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
     #bar {
-      width: 136px;
+      width: 168px;
       grid-template-columns: 1fr;
       grid-template-rows: repeat(6, 1fr);
       padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) 8px;
@@ -176,15 +197,7 @@
       border-left: 1px solid var(--alu-light);
       box-shadow: -1px 0 0 var(--alu-edge), inset 2px 0 0 rgba(255,255,255,.55);
     }
-    #bar button {
-      min-height: 44px;
-      flex-direction: row;
-      justify-content: flex-start;
-      gap: 9px;
-      padding: 0 10px;
-      font-size: 17px;
-      text-align: left;
-    }
+    #bar button { min-height: 44px; flex-direction: row; justify-content: flex-start; text-align: left; gap: 8px; padding: 0 10px; }
   }
 
   /* ---------- ventanas ---------- */
@@ -200,7 +213,7 @@
     box-shadow: 0 14px 40px rgba(20, 28, 38, .35);
   }
   dialog::backdrop { background: rgba(23, 33, 45, .55); }
-  dialog h2 { font: 800 30px/1.1 var(--display); letter-spacing: .01em; margin-bottom: 14px; }
+  dialog h2 { font: 700 23px/1.25 var(--body); margin-bottom: 14px; }
   dialog input {
     width: 100%;
     min-height: 54px;
@@ -227,7 +240,7 @@
     border-radius: 10px;
     background: #fff;
     color: var(--graphite);
-    font: 700 19px/1 var(--label);
+    font: 700 17px/1.2 var(--body);
     cursor: pointer;
     touch-action: manipulation;
   }
@@ -249,12 +262,13 @@
   #playList .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #playList .date { color: var(--graphite-soft); font-size: 13px; margin-top: 2px; }
   #playList .empty { color: var(--graphite-soft); border: 0; }
-  #playList .dbtn { min-height: 48px; padding: 0 12px; font-size: 18px; }
+  #playList .dbtn { min-height: 48px; padding: 0 12px; font-size: 16px; }
 </style>
 </head>
 <body>
 
-<div id="stage">
+<main id="stage">
+  <h1 class="sr-only">Pizarra de fútbol sala</h1>
   <svg id="pitch" viewBox="-2 -2.2 24 44.4" preserveAspectRatio="xMidYMid meet"
        role="group" aria-label="Pizarra con el campo de fútbol sala" aria-describedby="kbdHelp">
     <defs>
@@ -313,17 +327,9 @@
   </div>
   <p id="kbdHelp" class="sr-only">Usa Tabulador para elegir una ficha y las flechas para moverla; con Mayúsculas avanza 2 metros. Intro cambia el dorsal de un jugador.</p>
   <div id="live" class="sr-only" aria-live="polite"></div>
-</div>
+</main>
 
 <nav id="bar" aria-label="Herramientas de la pizarra">
-  <button id="btnRombo" type="button">
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4" r="2.6"/><circle cx="4" cy="12" r="2.6"/><circle cx="20" cy="12" r="2.6"/><circle cx="12" cy="20" r="2.6"/></svg>
-    <span>Rombo</span>
-  </button>
-  <button id="btnCuadrado" type="button">
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="18" r="2.6"/></svg>
-    <span>Cuadrado</span>
-  </button>
   <button id="btnMode" type="button" aria-pressed="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></svg>
     <span>Dibujar</span>
@@ -335,6 +341,14 @@
   <button id="btnClear" type="button">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg>
     <span>Borrar trazos</span>
+  </button>
+  <button id="btnRombo" type="button">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4" r="2.6"/><circle cx="4" cy="12" r="2.6"/><circle cx="20" cy="12" r="2.6"/><circle cx="12" cy="20" r="2.6"/></svg>
+    <span>Rombo</span>
+  </button>
+  <button id="btnCuadrado" type="button">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="18" r="2.6"/></svg>
+    <span>Cuadrado</span>
   </button>
   <button id="btnPlays" type="button">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
