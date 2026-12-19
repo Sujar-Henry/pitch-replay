@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "Pizarra Fútbol Sala",
+  "short_name": "Pizarra",
+  "description": "Pizarra táctica de fútbol sala: mueve a los jugadores, dibuja las jugadas y repasa jugadas preparadas paso a paso. Funciona sin conexión.",
+  "lang": "es",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#e6e8eb",
+  "theme_color": "#e6e8eb",
+  "categories": ["sports", "education"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "screenshots/jugada-preparada.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Jugada preparada paso a paso, con las trayectorias y la explicación de cada paso" },
+    { "src": "screenshots/pizarra.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Pizarra con los dos equipos y una jugada dibujada con flechas" },
+    { "src": "screenshots/horizontal.png", "sizes": "1280x720", "type": "image/png", "form_factor": "wide", "label": "Presión alta en 1-2-1-1 con la pizarra en horizontal" }
+  ]
+}
