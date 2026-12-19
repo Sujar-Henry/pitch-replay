@@ -60,7 +60,8 @@ HUD possession and pass counts are running totals up to and including the
 current frame; `stats.summary()` reports whole-clip totals. Possession share
 uses frames with known ownership as its denominator, or shows a dash if
 there are none yet. A pass changes owner between tracks on the same team,
-ignoring no-owner frames between them. The renderer precomputes cumulative
+ignoring no-owner frames between them. Futsal clips (`"pitch": "futsal"`) use
+stricter ownership and pass rules, described in `docs/extract.md`. The renderer precomputes cumulative
 arrays and indexes them when rendering or seeking; heatmaps remain whole-clip.
 
 Import/export time windows use the shared `tracking.frame_range()` helper:

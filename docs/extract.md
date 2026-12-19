@@ -110,6 +110,26 @@ A floor whose hue straddles red (0/180 in OpenCV) is not handled.
 Futsal also uses a 1.5 m calibration error limit, a 9 m referee band (outliers
 more than 9 m from both goal lines become referees) and futsal ball spots.
 
+Statistics on a futsal court filter possession, passes and speeds harder than
+on a football pitch, because players stand closer together and a tracked ball
+often jumps between detections:
+
+- A player owns the ball only within 1.5 m (2.5 m in football), and only while
+  the ball is no faster than 10 m/s, so a ball rolling past a player is not
+  owned.
+- The owner changes only after another player has been nearest across 0.3 s
+  (counted in time, because the ball is not detected in every frame); a ball
+  flickering between two nearby players keeps its owner. After 1 s with
+  nobody near the ball there is no owner.
+- A pass needs the passer, where they last had the ball, and the receiver,
+  where they first have it, to be at least 2 m apart.
+- Player steps above 9 m/s (12 m/s in football) count no speed or distance.
+  For every pitch, a smoothed-speed window is blank if any 0.2 s inside it
+  moves faster than that limit: that is an identity switch, not a sprint.
+
+These are heuristics, not event annotations. A false ball detection that stays
+still next to a player for 0.3 s still makes that player the owner.
+
 ## Detection, roles and ball
 
 Default: RF-DETR Nano COCO at 768, person confidence 0.3, ball 0.15, batches of

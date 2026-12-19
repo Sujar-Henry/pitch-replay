@@ -117,7 +117,8 @@ hasta el frame mostrado, incluido, y se precalculan para que el salto funcione
 en ambos sentidos. Los porcentajes de posesión cuentan solo frames con
 poseedor conocido; si todavía no hay datos de posesión se muestra un guion.
 Los cambios de poseedor dentro del mismo equipo cuentan como pases, ignorando
-los frames sin poseedor entre ellos. `stats` / `stats.summary()` siguen
+los frames sin poseedor entre ellos; en fútbol sala se aplican filtros de
+posesión y pases más estrictos ([detalles](docs/extract.md#futsal)). `stats` / `stats.summary()` siguen
 informando de totales del clip completo. Los mapas de calor también cubren el
 clip completo; la velocidad y la distancia del track seleccionado reflejan el
 frame mostrado. Los contornos de equipo y las estelas usan muestras observadas
@@ -184,8 +185,9 @@ pequeña, en cian pálido por debajo del umbral de sprint y en ámbar a partir d
 él. El HUD identifica el modo de etiqueta como `labels: speed (km/h)`. Las
 velocidades salen del desplazamiento centrado en una ventana de 0,6 segundos,
 y exigen que cada frame intermedio esté presente, observado y sea utilizable.
-Los bordes de la ventana, los huecos y las velocidades por encima de 12 m/s
-quedan en blanco. Los sprints unen las muestras por encima del umbral separadas
+Los bordes de la ventana, los huecos, las velocidades por encima de 12 m/s
+(9 m/s en fútbol sala) y las ventanas que contienen un salto más rápido en
+0,2 segundos quedan en blanco. Los sprints unen las muestras por encima del umbral separadas
 solo por velocidades desconocidas (NaN); cualquier velocidad medida por debajo
 de 7 m/s corta una racha. Se necesita al menos un segundo de frames medidos por
 encima del umbral; el tiempo desconocido no cuenta. El suavizado puede reducir

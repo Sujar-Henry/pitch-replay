@@ -107,7 +107,8 @@ The HUD's possession share and pass counts are running totals through and
 including the displayed frame, precomputed so seeking works in either
 direction. Possession percentages count only frames with a known owner;
 no ownership data yet is shown as a dash. Same-team ownership changes count
-as passes, ignoring no-owner frames between them. `stats` / `stats.summary()`
+as passes, ignoring no-owner frames between them; futsal courts add stricter
+possession and pass filters ([details](docs/extract.md#futsal)). `stats` / `stats.summary()`
 keep reporting whole-clip totals. Heatmaps also cover the whole clip;
 selected-track speed and distance reflect the displayed frame. Team hulls
 and trails use observed samples in usable frames, with trails broken at gaps.
@@ -161,7 +162,8 @@ Speed labels show whole numbers with a smaller `km/h` unit, pale cyan below
 the sprint threshold and amber at or above it. The HUD identifies the label
 mode as `labels: speed (km/h)`. Speeds come from centred displacement over a 0.6-second
 window, requiring every intervening frame to be present, observed and usable.
-Window edges, gaps and speeds above 12 m/s are blank. Sprints merge above-threshold samples separated only by unknown (NaN)
+Window edges, gaps, speeds above 12 m/s (9 m/s on a futsal court) and windows
+containing a faster 0.2-second jump are blank. Sprints merge above-threshold samples separated only by unknown (NaN)
 speeds; any measured speed below 7 m/s splits a run. At least one second of
 measured above-threshold frames is required; unknown time does not count. Short bursts and sharp
 turns can be reduced by smoothing. Selected-track sprint counts cover the

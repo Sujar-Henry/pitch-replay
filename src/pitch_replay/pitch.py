@@ -25,6 +25,12 @@ class PitchSpec:
     sprint_threshold_mps: float
     referee_goal_distance_m: float
     max_calibration_error_m: float
+    # Statistics filters. The defaults keep football's historical behaviour.
+    possession_radius_m: float = 2.5
+    min_possession_s: float = 0.0
+    min_pass_distance_m: float = 0.0
+    max_controlled_ball_mps: float = math.inf
+    max_player_speed_mps: float = 12.0
 
     def check_size(self, length: float, width: float) -> None:
         if (
@@ -87,6 +93,16 @@ SPECS = {
         sprint_threshold_mps=5.0,
         referee_goal_distance_m=9.0,
         max_calibration_error_m=1.5,
+        # Close control on a small court: the ball must be within 1.5 m, held
+        # for 0.3 s and slow enough to be controlled, so a ball rolling past or
+        # flickering between nearby players does not change owner. A pass must
+        # move the ball between two players at least 2 m apart.
+        possession_radius_m=1.5,
+        min_possession_s=0.3,
+        min_pass_distance_m=2.0,
+        max_controlled_ball_mps=10.0,
+        # Above any futsal sprint: faster steps are identity switches or jitter.
+        max_player_speed_mps=9.0,
     ),
 }
 
