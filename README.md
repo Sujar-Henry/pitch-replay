@@ -4,7 +4,8 @@ An interactive football replay from tracking data: moving dots on an
 anti-aliased pitch, possession and pass counts, trails, heatmaps, team shape,
 and speed and distance per track. The same renderer feeds the window and
 1080p MP4 export. No GPU, trained model or footage is needed to see a replay.
-For any questions email me at: henrysujar@gmail.com
+The repository also holds a [futsal tactics board](#futsal-tactics-board) for
+phones. For any questions email me at: henrysujar@gmail.com
 
 ![Replay of the offline demo with space control, defensive lines and speed labels](docs/images/demo.png)
 
@@ -200,6 +201,53 @@ Geometric validation rejects degenerate/reflected fits and high leave-one-out
 error; four-point fits and one-sided propagation report unknown error.
 Unusable segments distinguish camera-away shots from missing pitch mapping. [Extension examples](docs/extending.md)
 cover detectors, pitch mappers, stats and renderer layers.
+
+## Futsal tactics board
+
+`pizarra-futsal/` is a separate web app for coaches: a futsal court on a
+phone, with two teams of five and a ball that you drag with a finger to explain
+a play. It shares no code with the replay, needs no Python or build step, and
+works offline once opened. The interface is in Spanish.
+
+<img src="docs/images/pizarra-futsal.png" width="300" alt="The tactics board on a phone: orange and white teams on a blue futsal court, three yellow arrows drawn for a play, and the toolbar below">
+
+| Button or gesture | What it does |
+| --- | --- |
+| Drag a player or the ball | Moves it; several fingers move several players |
+| Tap a player, then a spot | Moves it there without dragging |
+| Long-press a player | Changes the shirt number |
+| Rombo / Cuadrado | Resets both teams to a diamond or a square |
+| Dibujar | Draws arrows on the court until you tap it again |
+| Deshacer | Undoes the last move, formation, number or drawing |
+| Borrar trazos | Clears the arrows |
+| Jugadas | Saves and loads plays on the device |
+
+Turning the phone lays the court on its side. From a keyboard, Tab selects a
+player, the arrow keys move it 0.5 m (2 m with Shift) and Enter changes the
+number. Players are announced to screen readers, for example "Naranja 3".
+
+To try it, serve the folder and open <http://localhost:8000>:
+
+```sh
+python -m http.server 8000 -d pizarra-futsal
+```
+
+Installing it on a phone needs HTTPS, such as GitHub Pages. To publish the
+folder as the site root, push it as its own branch and set Pages to serve
+`gh-pages`:
+
+```sh
+git subtree split --prefix pizarra-futsal -b gh-pages
+git push origin gh-pages
+```
+
+On Android, open the page in Chrome and choose Install app. On iPhone, open it
+in Safari and choose Share, then Add to Home Screen. Saved plays live in the
+browser's storage (`localStorage`), so they stay on that device; on iPhone,
+Safari and the installed app keep separate lists. After changing any file,
+bump `CACHE` in `pizarra-futsal/sw.js`, or installed copies keep the old
+version. The shirt-number typeface is Big Shoulders Display, bundled under the
+SIL Open Font License in `pizarra-futsal/fonts/OFL.txt`.
 
 ## Licence and troubleshooting
 
