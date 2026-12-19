@@ -85,8 +85,24 @@
     font-family: var(--display);
     font-weight: 800;
   }
+  /* Halo al pulsar: se ve alrededor del dedo, que tapa la ficha. */
+  #pitch .token .halo { display: none; }
+  #pitch .token.pressed .halo {
+    display: inline;
+    animation: halo-in .12s ease-out;
+  }
+  /* El arco se cierra durante la pulsación larga; al arrastrar ya no hace falta. */
+  /* Empieza tras 150 ms, para que un toque corto no lo enseñe, y acaba justo al abrirse el dorsal. */
+  #pitch .token .press-arc { stroke-dashoffset: 1; }
+  #pitch .token.pressed .press-arc {
+    animation: press-fill calc(var(--press-ms, 500ms) - 150ms) linear 150ms forwards;
+  }
+  #pitch .token.lifted .press-arc { display: none; }
+  @keyframes halo-in { from { opacity: 0; transform: scale(.6); } }
+  @keyframes press-fill { to { stroke-dashoffset: 0; } }
   @media (prefers-reduced-motion: reduce) {
     #pitch .token .body { transition: none; }
+    #pitch .token.pressed .halo { animation: none; }
   }
 
   .note {
@@ -531,6 +547,7 @@
   const TIP_KEY = 'pizarra-futsal:consejo-visto';
   const LONG_PRESS_MS = 500;
   const MOVE_THRESHOLD_PX = 8;
+  document.documentElement.style.setProperty('--press-ms', LONG_PRESS_MS + 'ms');
   // Tamaños mínimos en pantalla (px CSS), sea cual sea el móvil.
   const MIN_PLAYER_PX = 34;
   const MIN_BALL_PX = 18;
@@ -812,6 +829,24 @@
     return `${TEAMS[o.team].name} ${o.num}${o.gk ? ', portero' : ''}`;
   }
 
+  // Halo de pulsación, medido en px de pantalla para que asome alrededor del dedo.
+  // En los jugadores lleva un arco que se cierra hasta que se abre el cambio de dorsal.
+  function haloFor(o) {
+    const px = 1 / view.ppm;
+    const halo = el('g', { class: 'halo', 'aria-hidden': 'true' });
+    const r = (o.kind === 'ball' ? 30 : 38) * px;
+    halo.appendChild(el('circle', { r, fill: '#ffffff', 'fill-opacity': 0.3, stroke: '#ffffff', 'stroke-opacity': 0.85, 'stroke-width': 2 * px }));
+    if (o.kind === 'player') {
+      // Empieza arriba en la pantalla, también con la pista girada.
+      halo.appendChild(el('circle', {
+        class: 'press-arc', r: r - 3 * px, fill: 'none', stroke: MARKER, 'stroke-width': 5 * px,
+        'stroke-linecap': 'round', pathLength: 1, 'stroke-dasharray': 1,
+        transform: `rotate(${view.landscape ? -180 : -90})`,
+      }));
+    }
+    return halo;
+  }
+
   function drawToken(o) {
     const g = o.el;
     g.replaceChildren();
@@ -819,6 +854,7 @@
     const body = el('g', { class: 'body' });
     if (o.kind === 'ball') {
       const R = view.rBall;
+      g.appendChild(haloFor(o));
       g.appendChild(el('circle', { class: 'ring', r: R + 5 / view.ppm, fill: 'none', stroke: MARKER, 'stroke-width': ringW }));
       body.appendChild(el('circle', { r: R, fill: '#fff', stroke: INK, 'stroke-width': R * 0.18 }));
       body.appendChild(el('path', {
@@ -836,6 +872,7 @@
     const edgeW = R * 0.13;
     // La cara del imán (brillo y dorsal) se gira con la pantalla para leerse siempre derecha.
     const face = el('g', view.landscape ? { transform: 'rotate(-90)' } : {});
+    g.appendChild(haloFor(o));
     if (team.shape === 'circle') {
       g.appendChild(el('circle', { class: 'ring', r: R + 5 / view.ppm, fill: 'none', stroke: MARKER, 'stroke-width': ringW }));
       body.appendChild(el('circle', { r: R - edgeW / 2, fill, stroke: edge, 'stroke-width': edgeW }));
@@ -1025,7 +1062,7 @@
   function cancelInteractions() {
     for (const d of drags.values()) {
       clearTimeout(d.timer);
-      if (d.obj) d.obj.el.classList.remove('lifted');
+      if (d.obj) d.obj.el.classList.remove('lifted', 'pressed');
     }
     drags.clear();
     liveStrokes.clear();
@@ -1109,6 +1146,7 @@
       moved: false, timer: null, dx: 0, dy: 0,
     };
     if (obj) {
+      obj.el.classList.add('pressed');
       const pt = fromClient(e.clientX, e.clientY);
       d.dx = obj.x - pt.x;
       d.dy = obj.y - pt.y;
@@ -1116,6 +1154,7 @@
         d.timer = setTimeout(() => {
           if (d.moved || drags.get(d.pointerId) !== d) return;
           drags.delete(d.pointerId);
+          obj.el.classList.remove('pressed');
           try { svg.releasePointerCapture(d.pointerId); } catch (_) { /* ya liberado */ }
           vibrate(30);
           select(null);
@@ -1174,7 +1213,7 @@
     if (!d) return;
     clearTimeout(d.timer);
     drags.delete(e.pointerId);
-    if (d.obj) d.obj.el.classList.remove('lifted');
+    if (d.obj) d.obj.el.classList.remove('lifted', 'pressed');
     if (!drags.size) restoreOrder();
     if (e.type !== 'pointerup' || d.moved) return;
     // Toque sin arrastre: alternativa al arrastre (tocar ficha y luego destino).
