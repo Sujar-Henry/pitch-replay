@@ -155,3 +155,83 @@ def test_colour_sampling_is_one_sequential_pass(tmp_path):
         reader = SequentialReader(r)
         assert not track_colours(boxes, reader, samples_per_track=3).empty
         assert reader.seen == list(range(20))
+
+
+def _bench(kits):
+    """Tracks as (track_id, rgb, x, y, frames): one position row per frame."""
+    colours = pd.DataFrame(
+        [(t, *lab(rgb)) for t, rgb, *_ in kits], columns=["track_id", "L", "a", "b"]
+    )
+    positions = pd.DataFrame(
+        [(f, t, x, y) for t, _, x, y, n in kits for f in range(n)],
+        columns=["frame", "track_id", "x", "y"],
+    )
+    return colours, positions
+
+
+WHITE, BLUE, RED, GREEN, BLACK = (
+    (235, 235, 235),
+    (40, 80, 200),
+    (220, 30, 40),
+    (40, 200, 60),
+    (25, 25, 25),
+)
+
+
+def test_two_referees_and_bench_kits_on_a_futsal_court():
+    kits = [(t, WHITE, -5 + t, 1, 300) for t in range(1, 5)]
+    kits += [(t, BLUE, 2 + t, -1, 300) for t in range(5, 9)]
+    kits += [(9, RED, 0, -9, 250), (10, RED, 1, 9, 200)]
+    kits += [(11, GREEN, 4, 8, 120), (12, BLACK, -6, 9, 80), (13, BLACK, -7, 9, 60)]
+    c, p = _bench(kits)
+    r, meta = assign_roles(c, p, 40, 20, 9)
+    r = r.set_index("track_id").role
+    assert r.loc[1:4].eq("home").all() and r.loc[5:8].eq("away").all()
+    assert r.loc[9:10].eq("referee").all()
+    assert r.loc[11:13].eq("unknown").all()
+    assert meta["home_colour"] != meta["away_colour"]
+
+
+def test_second_team_counted_by_frames_not_tracks():
+    # Two long white tracks against five blue fragments, plus a referee and
+    # a coach: whites are a team although they are only two tracks.
+    kits = [(1, WHITE, 3, 0, 900), (2, WHITE, -1, 0, 900)]
+    kits += [(t, BLUE, -4, -2 + t / 2, 300) for t in range(3, 8)]
+    kits += [(8, RED, 0, -9, 900), (9, GREEN, 5, 9, 400)]
+    c, p = _bench(kits)
+    r, _ = assign_roles(c, p, 40, 20, 9)
+    r = r.set_index("track_id").role
+    assert r.loc[1:2].eq("away").all() and r.loc[3:7].eq("home").all()
+    assert r[8] == "referee" and r[9] == "unknown"
+
+
+def test_futsal_keeper_kit_joins_its_side():
+    kits = [(t, WHITE, -8 + t, 1, 300) for t in range(1, 5)]
+    kits += [(t, BLUE, 2 + t, -1, 300) for t in range(5, 9)]
+    kits += [(9, GREEN, -18, 0, 300), (10, RED, 0, -9, 300)]
+    c, p = _bench(kits)
+    r, _ = assign_roles(c, p, 40, 20, 9)
+    r = r.set_index("track_id").role
+    assert r[9] == "home" and r[10] == "referee"
+
+
+def test_track_colours_keep_white_kit_on_a_learned_floor(tmp_path):
+    # A pale wooden floor whose learned range also spans light, unsaturated
+    # pixels must not erase a white shirt.
+    path = tmp_path / "court.mp4"
+    floor = cv2.cvtColor(np.uint8([[[20, 90, 200]]]), cv2.COLOR_HSV2BGR)[0, 0]
+    image = np.zeros((240, 320, 3), np.uint8)
+    image[:] = floor
+    image[60:180, 140:180] = (212, 222, 230)  # warm white, as under hall lights
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 25, (320, 240))
+    for _ in range(3):
+        writer.write(image)
+    writer.release()
+    boxes = pd.DataFrame(
+        [(f, 1, 130.0, 50.0, 190.0, 190.0) for f in range(3)],
+        columns=["frame", "track_id", "x1", "y1", "x2", "y2"],
+    )
+    surface = ((14, 0, 101), (34, 107, 245))
+    with VideoReader(path) as reader:
+        c = track_colours(boxes, reader, surface=surface)
+    assert c.L.iloc[0] > 80

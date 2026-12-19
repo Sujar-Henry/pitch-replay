@@ -153,13 +153,24 @@ OpenCV is on the roadmap. See [dependency notes](dependencies.md).
 
 Cuts use HSV histogram and structural edge/layout changes, checking motion
 failure or implausible zoom when necessary, including between two grass shots.
-Colour samples are gathered in one sequential decode pass and cached. Roles
-use two CIELAB kit clusters, requiring at least six tracks, three tracks/20%
-support per cluster and ΔE ≥10. Otherwise roles are unknown. Outliers must
-exceed both kit spreads (four times median cluster distance) and ΔE 15; no
-fixed percentage becomes referees. Midfield outliers become referees; those
-near a goal join the team on that side. Detector classes override colour.
-Home labels the lower mean x in the first usable second, not a known club.
+Colour samples are gathered in one sequential decode pass and cached. On a
+learned (non-grass) floor, unsaturated pixels are always kept: the floor range
+also spans glare and white paint, and would otherwise erase white and grey
+shirts. Roles cluster the CIELAB torso colours into up to five groups, weighted
+by each track's observed frames, and merge groups closer than ΔE 15 (shades of
+one kit). The two heaviest groups are the teams if at least six tracks are on
+the pitch, the teams differ by ΔE ≥10 and the lighter team has at least 25% of
+the heavier one's frames; otherwise roles are unknown. Counting frames rather
+than tracks keeps two long tracks a team against many short fragments, while a
+referee, keeper or bench kit is still not mistaken for one. Tracks of any other
+kit near a goal (the referee band from the goal line) join the team on that
+side as keepers. The heaviest remaining kit that differs from both teams by
+ΔE ≥25 is the referees', so several referees are recognised; the Laws require
+officials to stand out from both teams, while coaches and bench staff need not.
+Every other kit (coaches, delegates, bench) is unknown and adds no statistics.
+Detector classes override colour. Home labels the lower mean x in the first
+usable second, not a known club. Colour is per track, so a track whose identity
+switches between two people gets one role for both.
 
 Tracks are dropped if their median lies more than 0.5 m outside either pair of
 pitch lines, or if most observations are outside the pitch. Whole-track rejection uses all finite projections; a 2 m per-row margin is

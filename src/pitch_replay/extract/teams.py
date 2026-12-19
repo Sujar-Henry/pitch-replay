@@ -8,6 +8,20 @@ from ..tracking import DEFAULT_TEAM_COLOURS
 from .calibration import surface_mask
 from .video import VideoReader
 
+NEUTRAL_MAX_SATURATION = 40
+# Colour groups: up to MAX_KITS clusters, merged while closer than
+# KIT_MERGE_DELTA_E (lighting splits one kit into shades). The two heaviest
+# groups, by observed frames, are the teams when far enough apart and the
+# lighter has at least MIN_SECOND_TEAM_SHARE of the heavier's frames.
+MAX_KITS = 5
+KIT_MERGE_DELTA_E = 15.0
+MIN_TEAM_SEPARATION = 10.0
+MIN_SECOND_TEAM_SHARE = 0.25
+# The Laws require officials to wear colours that stand out from both teams;
+# coaches and bench staff do not, so a kit closer than this to a team is not
+# the referees'.
+MIN_REFEREE_CONTRAST = 25.0
+
 
 def track_colours(
     tracks: pd.DataFrame,
@@ -39,6 +53,12 @@ def track_colours(
             if crop.size == 0:
                 continue
             keep = surface_mask(crop, surface) == 0
+            if surface is not None:
+                # A learned floor range spans its own glare and white paint, so
+                # it also covers white and grey shirts. Unsaturated pixels are
+                # kit (white, grey, black), never wood or court paint.
+                saturation = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)[..., 1]
+                keep |= saturation < NEUTRAL_MAX_SATURATION
             if keep.sum() < 2:
                 continue
             lab = cv2.cvtColor(crop.astype(np.float32) / 255, cv2.COLOR_BGR2LAB)
@@ -89,23 +109,23 @@ def assign_roles(
     # Avoid a convergence warning when both kits have the same colour.
     if len(np.unique(features, axis=0)) < 2:
         return result, defaults
-    km = KMeans(n_clusters=2, random_state=0, n_init=10).fit(features)
-    centres = km.cluster_centers_
-    # A referee/keeper kit is not evidence of a second player kit. Require
-    # both clusters to be supported by several tracks and a substantial share.
-    support = np.bincount(km.labels_, minlength=2)
+    weights = pd.Series(
+        positions.track_id.value_counts().reindex(c.track_id).fillna(1).to_numpy(),
+        index=c.track_id,
+        dtype=float,
+    )
+    group, centres, mass = _kit_groups(features, weights.to_numpy())
+    order = sorted(mass, key=lambda g: (-mass[g], g))
+    # A referee, keeper or bench kit is not evidence of a second team.
     if (
-        support.min() < max(3, 0.2 * len(c))
-        or np.linalg.norm(centres[0] - centres[1]) < 10
+        len(order) < 2
+        or mass[order[1]] < MIN_SECOND_TEAM_SHARE * mass[order[0]]
+        or np.linalg.norm(centres[order[0]] - centres[order[1]]) < MIN_TEAM_SEPARATION
     ):
         return result, defaults
-    labels = pd.Series(km.labels_, index=c.track_id)
-    dist = np.linalg.norm(features - centres[km.labels_], axis=1)
-    # Robust spread per kit; no fixed quota of players becomes referees.
-    spread = np.array([np.median(dist[km.labels_ == i]) for i in range(2)])
-    threshold = np.maximum(15.0, 4 * spread)
-    distances = np.linalg.norm(features[:, None, :] - centres[None, :, :], axis=2)
-    outlier = pd.Series((distances > threshold[None, :]).all(axis=1), index=c.track_id)
+    group = pd.Series(group, index=c.track_id)
+    team_of = {order[0]: 0, order[1]: 1}
+    labels = group[group.isin(team_of)].map(team_of)
     # Prefer explicit timestamps; the pipeline supplies t. Otherwise fps may be in attrs.
     if "t" in positions:
         early = positions.loc[positions.t < positions.t.min() + 1]
@@ -119,50 +139,94 @@ def assign_roles(
     team_x = (
         early.assign(cluster=early.track_id.map(labels)).groupby("cluster").x.mean()
     )
-    if len(team_x) < 2:
-        team_x = (
-            positions.loc[positions.track_id.isin(labels.index)]
-            .assign(cluster=lambda d: d.track_id.map(labels))
-            .groupby("cluster")
-            .x.mean()
-        )
-    home = int(team_x.idxmin())
     side_x = (
-        positions.loc[
-            positions.track_id.isin(labels.index)
-            & ~positions.track_id.map(outlier).fillna(False).astype(bool)
-        ]
+        positions.loc[positions.track_id.isin(labels.index)]
         .assign(cluster=lambda d: d.track_id.map(labels))
         .groupby("cluster")
         .x.mean()
     )
+    if len(team_x) < 2:
+        team_x = side_x
+    home = int(team_x.idxmin())
+
+    def side(x):
+        # Same side as the team's mean formation, regardless of kit colour.
+        cluster = min(side_x.index, key=lambda k: abs(side_x[k] - x))
+        return "home" if cluster == home else "away"
+
     assigned = {
         int(t): "home" if label == home else "away" for t, label in labels.items()
     }
+    # Off the two team kits: a track near a goal line is a keeper; the rest of
+    # the heaviest other kit that contrasts with both teams are the referees
+    # (two in futsal); any other kit (coaches, bench, delegates) stays unknown.
+    others = group.index[~group.isin(team_of)]
+    keeper = pd.Series(
+        pitch_length / 2 - med.loc[others, "x"].abs() <= referee_goal_m,
+        index=others,
+        dtype=bool,
+    )
+    officials = others[~keeper.to_numpy()]
+    contrast = {
+        g: min(np.linalg.norm(centres[g] - centres[t]) for t in team_of)
+        for g in centres
+    }
+    officials = officials[
+        [contrast[g] >= MIN_REFEREE_CONTRAST for g in group[officials]]
+    ]
+    referee_kit = (
+        weights[officials].groupby(group[officials]).sum().idxmax()
+        if len(officials)
+        else None
+    )
+    for tid in others:
+        if keeper[tid]:
+            assigned[int(tid)] = side(med.loc[tid, "x"])
+        else:
+            assigned[int(tid)] = "referee" if group[tid] == referee_kit else "unknown"
     classes = (
         positions.groupby("track_id").cls.agg(lambda v: v.mode().iloc[0])
         if "cls" in positions
         else pd.Series(dtype=str)
     )
-    for tid in labels.index:
+    for tid in group.index:
         cls = classes.get(tid, "person")
         if cls == "referee":
-            assigned[tid] = "referee"
-            continue
-        if cls == "goalkeeper" or outlier[tid]:
-            x = med.loc[tid, "x"]
-            if cls != "goalkeeper" and pitch_length / 2 - abs(x) > referee_goal_m:
-                assigned[tid] = "referee"
-            else:
-                # Same side as the team's mean formation, regardless of kit colour.
-                cluster = (
-                    min(side_x.index, key=lambda k: abs(side_x[k] - x))
-                    if len(side_x)
-                    else labels[tid]
-                )
-                assigned[tid] = "home" if cluster == home else "away"
+            assigned[int(tid)] = "referee"
+        elif cls == "goalkeeper":
+            assigned[int(tid)] = side(med.loc[tid, "x"])
     result["role"] = result.track_id.map(assigned).fillna("unknown")
     return result, {
-        "home_colour": _hex(centres[home]),
-        "away_colour": _hex(centres[1 - home]),
+        "home_colour": _hex(centres[order[home]]),
+        "away_colour": _hex(centres[order[1 - home]]),
     }
+
+
+def _kit_groups(
+    features: np.ndarray, weights: np.ndarray
+) -> tuple[np.ndarray, dict[int, np.ndarray], dict[int, float]]:
+    """Weighted colour clusters, merged while two centres are one kit's shades."""
+    k = min(MAX_KITS, len(np.unique(features, axis=0)))
+    km = KMeans(n_clusters=k, random_state=0, n_init=10).fit(
+        features, sample_weight=weights
+    )
+    labels = km.labels_.copy()
+    centres, mass = {}, {}
+    for g in np.unique(labels):
+        w = weights[labels == g]
+        centres[int(g)] = features[labels == g].T @ w / w.sum()
+        mass[int(g)] = float(w.sum())
+    while len(centres) > 1:
+        keys = sorted(centres)
+        d, a, b = min(
+            (float(np.linalg.norm(centres[a] - centres[b])), a, b)
+            for i, a in enumerate(keys)
+            for b in keys[i + 1 :]
+        )
+        if d >= KIT_MERGE_DELTA_E:
+            break
+        centres[a] = (centres[a] * mass[a] + centres[b] * mass[b]) / (mass[a] + mass[b])
+        mass[a] += mass.pop(b)
+        del centres[b]
+        labels[labels == b] = a
+    return labels, centres, mass
